@@ -1,0 +1,8 @@
+[project]
+name = "stake"
+version = "0.1.0"
+description = "A Python mutation testing tool"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+test = []

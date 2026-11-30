@@ -1,0 +1,792 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Project scaffolding and file layout": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051404909
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051427885
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051508283
+      }
+    ],
+    "2.1 Define the `NodePath` type alias: `list[tuple[str, int | None]]`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051405806
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051512043
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051567395
+      }
+    ],
+    "2.2 Define the four operator-name constants: `OP_COMPARISON_FLIP`, `OP_ARITHMETIC_SWAP`, `OP_NUMERIC_TWEAK`, `OP_CONDITION_NEGATION`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051406105
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051516442
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051571344
+      }
+    ],
+    "2.3 Implement the `MutantRecord` dataclass with all 9 fields (`mutant_id`, `operator`, `function_name`, `line_number`, `col_offset`, `original`, `mutated`, `mutated_source`, `ast_path`) using `X | Y` union syntax throughout": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051406469
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051575658
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051711504
+      }
+    ],
+    "2.4 Verify the field types match the schema table in the design (str/int fields; `ast_path: NodePath` is internal, not in `report.json`)": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051406657
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051715978
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051818445
+      }
+    ],
+    "3.1 Implement `parse_source(path: Path) -> tuple[str, ast.Module]` using `tokenize.detect_encoding` to honour PEP 263 encoding declarations before passing the source string to `ast.parse`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051406854
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051720185
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051822698
+      }
+    ],
+    "3.2 Let `open()` propagate `FileNotFoundError` and `PermissionError` unchanged (no wrapping)": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051407172
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051827000
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051911043
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052868711
+      }
+    ],
+    "3.3 Let `ast.parse` propagate `SyntaxError` unchanged, preserving `lineno` and message": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051407335
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051831450
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052881367
+      }
+    ],
+    "3.4 Add pre-mutation compile validation in `generate_mutants`: call `compile(source_text, str(source_path), \"exec\")` and re-raise any `SyntaxError` with an attribution message identifying the original file": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051407510
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051835963
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052887716
+      }
+    ],
+    "4.1 Implement `_is_test_file(path: Path) -> bool` checking `path.name.lower()` for `test_` prefix or `_test.py` suffix": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051407687
+      },
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051840053
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052893612
+      }
+    ],
+    "4.2 Wire auto-inference into `generate_mutants`: when `is_test_file is None`, set it via `_is_test_file(Path(source_path))`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051407856
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052899448
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052951594
+      }
+    ],
+    "5.1 Implement `_build_path(root: ast.AST, target: ast.AST) -> NodePath | None` using DFS with Python identity (`is`) to locate `target` in `root`; return `None` if not found": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051408054
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052903872
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052957477
+      }
+    ],
+    "5.2 Implement `_node_at_path(root: ast.AST, path: NodePath) -> ast.AST` navigating each `(field_name, index_or_None)` step in `path`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051408227
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052964416
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053021207
+      }
+    ],
+    "5.3 Implement `_replace_node(tree: ast.AST, path: NodePath, replacement: ast.AST) -> None` reaching the parent via `path[:-1]` and assigning the replacement at `path[-1]`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051408373
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052971244
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053025503
+      }
+    ],
+    "5.4 Implement `_all_paths(root: ast.AST) -> list[NodePath]` for use in mutation-isolation property tests (returns every reachable structural path in the tree)": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051408543
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052975388
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053033081
+      }
+    ],
+    "6.1 Implement `ASTWalker.__init__` storing `source`, `is_test_file`, `original_tree`, `scope_stack: list[str]`, `seen: set[tuple]`, and `records: list[MutantRecord]`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051408708
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053038933
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053453747
+      }
+    ],
+    "6.2 Implement `_walk(node)`: push/pop `scope_stack` for `FunctionDef`/`AsyncFunctionDef`, call `_apply_operators`, then recurse through `node._fields` in declaration order (explicit DFS, not `ast.walk`)": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051408870
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053457553
+      }
+    ],
+    "6.3 Implement `_current_function` property returning `scope_stack[-1]` or `\"<module>\"`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051409025
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053461246
+      }
+    ],
+    "6.4 Implement `_emit(op_name, original_node, mutated_node)`: compute `orig_str`/`mutated_str` via `ast.unparse`, apply no-op filter (`orig_str == mutated_str`), call `_build_path`, form dedup key `(op_name, tuple(path), mutated_str)`, check `seen`, call `_build_source`, build and append `MutantRecord`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051409224
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053464897
+      }
+    ],
+    "6.5 Implement `_build_source(path, mutated_node, op_name, lineno) -> str | None`: deep-copy `original_tree`, locate node via `_node_at_path`, replace via `_replace_node`, call `ast.fix_missing_locations`, unparse, compile-verify catching only `SyntaxError`/`ValueError` (emit `logging.getLogger(__name__).debug(...)` on drop; propagate all other exceptions)": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051409531
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053468588
+      }
+    ],
+    "6.6 Implement `_apply_operators(node)` calling operators in fixed order: comparison flip → arithmetic swap → numeric tweak → condition negation": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051409705
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053472095
+      }
+    ],
+    "7.1 Define `compare_map` with all 10 bidirectional pairs: `Lt↔LtE`, `Gt↔GtE`, `Eq↔NotEq`, `Is↔IsNot`, `In↔NotIn`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051409892
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053476066
+      }
+    ],
+    "7.2 Implement `_comparison_flip(node)`: return immediately if not `ast.Compare`; loop over `node.ops` by index; for each flippable op, deep-copy the Compare node, replace `ops[idx]`, call `_emit`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051410092
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053480422
+      }
+    ],
+    "7.3 Verify chained comparison: `a < b < c` produces 2 independent mutants, each replacing one operator and leaving the other unchanged": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051410254
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053484149
+      }
+    ],
+    "8.1 Define `arith_map` with pairs `Add↔Sub`, `Mult↔Div`, `FloorDiv↔Mod`, and the one-way mapping `Pow→Mult`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051410424
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053489370
+      }
+    ],
+    "8.2 Implement `_arithmetic_swap(node)`: return if not `ast.BinOp`; look up `type(node.op)` in `arith_map`; deep-copy, replace `op`, call `_emit`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051410610
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053494495
+      }
+    ],
+    "8.3 Confirm `**` → `*` is one-directional (no `*` → `**` entry in the map)": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051410773
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053499260
+      }
+    ],
+    "9.1 Implement `_numeric_tweak(node)`: guard with `isinstance(v, bool)` before `isinstance(v, (int, float))` to exclude booleans; iterate `delta in (+1, -1)`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051410942
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053503339
+      }
+    ],
+    "9.2 Add non-finite guard: check `math.isinf(new_v) or math.isnan(new_v)` and skip that delta without calling `_emit`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051411116
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053507351
+      }
+    ],
+    "9.3 Use typed deltas: `1` for int, `1.0` for float": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051411307
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053511342
+      }
+    ],
+    "9.4 Verify negative-literal handling: the walker visits the `Constant(N)` child of `UnaryOp(USub, Constant(N))` during normal traversal; no special `UnaryOp` handling is needed — mutating `N` to `N+1` naturally produces `-(N+1)` after unparse": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051411478
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053515955
+      }
+    ],
+    "9.5 Confirm `str`, `bytes`, and `None` constants are skipped by the `isinstance(v, (int, float))` guard": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051411641
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053520435
+      }
+    ],
+    "10.1 Implement `_condition_negation(node)`: dispatch on `ast.If`, `ast.While`, `ast.Assert`, `ast.IfExp`; return for all other node types": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051411809
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053524377
+      }
+    ],
+    "10.2 Suppress `Assert` mutations when `self.is_test_file is True`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051411990
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053527966
+      }
+    ],
+    "10.3 Implement double-negation unwrap: if `test` is `UnaryOp(Not, inner)`, set `new_test = copy.deepcopy(test.operand)`; otherwise wrap with `ast.UnaryOp(op=ast.Not(), operand=copy.deepcopy(test))` and call `ast.fix_missing_locations`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051412157
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053531849
+      }
+    ],
+    "10.4 Deep-copy the entire statement node, assign `mutated.test = new_test`, call `_emit`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051412323
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053535367
+      }
+    ],
+    "11.1 Implement the full signature: `generate_mutants(source_path: Path | str, is_test_file: bool | None = None) -> list[MutantRecord]`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051412496
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053539024
+      }
+    ],
+    "11.2 Call `parse_source`, then immediately run `compile(source_text, str(source_path), \"exec\")` and re-raise `SyntaxError` with attribution; infer `is_test_file` from filename when not provided": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051412911
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053542832
+      }
+    ],
+    "11.3 Instantiate `ASTWalker(source_text, is_test_file)`, call `walker.walk(tree)`, return the resulting list": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051413232
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053548312
+      }
+    ],
+    "11.4 Verify that `FileNotFoundError` and `PermissionError` from `parse_source` propagate unchanged to the caller": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051413486
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053553025
+      }
+    ],
+    "12. Checkpoint — wire up and sanity-check": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051413757
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053557394
+      }
+    ],
+    "13.1 Write `ComparisonFlipTests`: one test per operator mapping (10 cases) plus `test_chained_comparison` — source `def f(a,b,c): return a < b < c` must yield exactly 2 `comparison_flip` mutants; first replaces the first `<` with `<=`; second replaces the second `<` with `<=`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051414089
+      }
+    ],
+    "13.2 Write `ArithmeticSwapTests`: one test per mapping (7 cases including `**` → `*` only); verify `NestedExpressionTests.test_nested_binop_distinct_paths` — source `def f(a,b,c): return a + b + c` yields exactly 2 `arithmetic_swap` mutants with distinct `ast_path` values": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051414943
+      }
+    ],
+    "13.3 Write `NumericTweakTests`: `test_zero_int` (0 → 1 and -1), `test_negative_int` (-3 → -4 and -2), `test_large_float_overflow` (only -1.0 emitted when +1.0 would be inf), `test_zero_float` (0.0 → 1.0 and -1.0), bool exclusion, str/bytes/None exclusion": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051415219
+      }
+    ],
+    "13.4 Write `ConditionNegationTests`: `If`, `While`, `Assert`, `IfExp` happy paths; double-negation unwrap; assert suppressed when `is_test_file=True`; assert enabled when `is_test_file=False`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051415509
+      }
+    ],
+    "13.5 Write `MutantRecordSchemaTests`: field presence and types; `mutant_id` matches pattern `\"{op}:{line}:{col}:{idx}\"`; `operator` is one of four literals; `function_name` is `\"<module>\"` for top-level code and the function name for nested code; `ast_path` is a non-empty list": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051415778
+      }
+    ],
+    "13.6 Write `ErrorHandlingTests`: `FileNotFoundError` on missing path; `PermissionError` on unreadable file; `SyntaxError` passthrough with original `lineno` preserved; attribution message present in `SyntaxError` raised for uncompilable original source": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051416046
+      }
+    ],
+    "13.7 Write `TestFileDetectionTests`: `_is_test_file` returns `True` for `test_foo.py` and `foo_test.py`, `False` for `foo.py`; `generate_mutants` on a `test_foo.py`-named temp file suppresses assert mutations; on `foo_test.py` likewise; on `foo.py` assert mutations are present": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051416313
+      }
+    ],
+    "14.1 Define the `valid_python_source` composite strategy in `test_mutator.py`: draw `int_val`, `float_val`, `cmp_op`, `arith_op`; assemble a small compilable function; use `assume(compilable(source))` as safety net": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051416583
+      }
+    ],
+    "14.2 Write `test_determinism`: call `generate_mutants` twice on a temp file from the same source; assert equal length, field values, and order": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051416908
+      }
+    ],
+    "14.3 Write `test_mutation_isolation`: for each `MutantRecord`, normalize both original and mutated ASTs via `ast.unparse → ast.parse`; navigate to `record.ast_path` in both; assert the node differs; collect all structural paths and assert no path outside `ast_path` (and its ancestors) differs": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051417192
+      }
+    ],
+    "14.4 Write `test_mutated_source_valid`: for every `MutantRecord`, assert `compile(record.mutated_source, \"<mutant>\", \"exec\")` succeeds": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051417476
+      }
+    ],
+    "14.5 Write `test_file_not_modified`: record file bytes before call; call `generate_mutants`; assert bytes unchanged": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051417780
+      }
+    ],
+    "15.1 Write regression test for `a + b + c` — exactly 2 `arithmetic_swap` mutants with distinct `ast_path` values confirm structural-path deduplication works for nodes sharing `(type, lineno, col_offset)`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051418077
+      }
+    ],
+    "15.2 Write regression test for `a < b < c` — exactly 2 `comparison_flip` mutants; each replaces one `<` with `<=` while leaving the other unchanged": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051418359
+      }
+    ],
+    "15.3 Write regression tests for numeric edge cases: `0`, `-3`, `0.0`, and a float near `sys.float_info.max`; assert exact mutated values and that dropped mutants (non-finite) do not appear": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051418644
+      }
+    ],
+    "16.1 Set `requires-python = \">=3.10\"` in `[project]`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051418928
+      }
+    ],
+    "16.2 Populate `[project.optional-dependencies] test` with `pytest` and `hypothesis`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051419219
+      }
+    ],
+    "16.3 Add minimal project metadata: `name`, `version`, `description`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051419501
+      }
+    ],
+    "16.4 Confirm no runtime dependency on third-party libraries is declared in `[project.dependencies]`": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051419794
+      }
+    ],
+    "17. Final checkpoint — full test suite": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051420056
+      }
+    ],
+    "2. `MutantRecord` dataclass and `NodePath` type alias": [
+      {
+        "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796051818740
+      }
+    ],
+    "3. `parse_source` with encoding detection and compile validation": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052888241
+      }
+    ],
+    "4. `_is_test_file` helper and automatic detection": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796052952031
+      }
+    ],
+    "5. AST path helpers": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053033461
+      }
+    ],
+    "6. `ASTWalker` skeleton: traversal, scope stack, `_emit`, dedup, no-op filter": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053472252
+      }
+    ],
+    "7. Comparison flip operator": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053484278
+      }
+    ],
+    "8. Arithmetic swap operator": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053499422
+      }
+    ],
+    "9. Numeric tweak operator": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053520693
+      }
+    ],
+    "10. Condition negation operator": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053535574
+      }
+    ],
+    "11. `generate_mutants` public API": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053553236
+      }
+    ]
+  }
+}
