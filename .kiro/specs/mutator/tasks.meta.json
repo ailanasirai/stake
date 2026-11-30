@@ -576,6 +576,11 @@
         "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796053557394
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053695334
       }
     ],
     "13.1 Write `ComparisonFlipTests`: one test per operator mapping (10 cases) plus `test_chained_comparison` — source `def f(a,b,c): return a < b < c` must yield exactly 2 `comparison_flip` mutants; first replaces the first `<` with `<=`; second replaces the second `<` with `<=`": [
@@ -583,6 +588,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051414089
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053700326
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054780701
       }
     ],
     "13.2 Write `ArithmeticSwapTests`: one test per mapping (7 cases including `**` → `*` only); verify `NestedExpressionTests.test_nested_binop_distinct_paths` — source `def f(a,b,c): return a + b + c` yields exactly 2 `arithmetic_swap` mutants with distinct `ast_path` values": [
@@ -590,6 +605,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051414943
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053704929
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054784732
       }
     ],
     "13.3 Write `NumericTweakTests`: `test_zero_int` (0 → 1 and -1), `test_negative_int` (-3 → -4 and -2), `test_large_float_overflow` (only -1.0 emitted when +1.0 would be inf), `test_zero_float` (0.0 → 1.0 and -1.0), bool exclusion, str/bytes/None exclusion": [
@@ -597,6 +622,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051415219
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053709481
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054789198
       }
     ],
     "13.4 Write `ConditionNegationTests`: `If`, `While`, `Assert`, `IfExp` happy paths; double-negation unwrap; assert suppressed when `is_test_file=True`; assert enabled when `is_test_file=False`": [
@@ -604,6 +639,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051415509
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796053714839
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054793282
       }
     ],
     "13.5 Write `MutantRecordSchemaTests`: field presence and types; `mutant_id` matches pattern `\"{op}:{line}:{col}:{idx}\"`; `operator` is one of four literals; `function_name` is `\"<module>\"` for top-level code and the function name for nested code; `ast_path` is a non-empty list": [
@@ -611,6 +656,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051415778
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054638537
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054797508
       }
     ],
     "13.6 Write `ErrorHandlingTests`: `FileNotFoundError` on missing path; `PermissionError` on unreadable file; `SyntaxError` passthrough with original `lineno` preserved; attribution message present in `SyntaxError` raised for uncompilable original source": [
@@ -618,6 +673,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051416046
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054642873
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054802021
       }
     ],
     "13.7 Write `TestFileDetectionTests`: `_is_test_file` returns `True` for `test_foo.py` and `foo_test.py`, `False` for `foo.py`; `generate_mutants` on a `test_foo.py`-named temp file suppresses assert mutations; on `foo_test.py` likewise; on `foo.py` assert mutations are present": [
@@ -625,6 +690,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051416313
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054647601
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054807121
       }
     ],
     "14.1 Define the `valid_python_source` composite strategy in `test_mutator.py`: draw `int_val`, `float_val`, `cmp_op`, `arith_op`; assemble a small compilable function; use `assume(compilable(source))` as safety net": [
@@ -632,6 +707,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051416583
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054812822
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055263539
       }
     ],
     "14.2 Write `test_determinism`: call `generate_mutants` twice on a temp file from the same source; assert equal length, field values, and order": [
@@ -639,6 +724,11 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051416908
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055267733
       }
     ],
     "14.3 Write `test_mutation_isolation`: for each `MutantRecord`, normalize both original and mutated ASTs via `ast.unparse → ast.parse`; navigate to `record.ast_path` in both; assert the node differs; collect all structural paths and assert no path outside `ast_path` (and its ancestors) differs": [
@@ -646,6 +736,11 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051417192
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055271570
       }
     ],
     "14.4 Write `test_mutated_source_valid`: for every `MutantRecord`, assert `compile(record.mutated_source, \"<mutant>\", \"exec\")` succeeds": [
@@ -653,6 +748,11 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051417476
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055280919
       }
     ],
     "14.5 Write `test_file_not_modified`: record file bytes before call; call `generate_mutants`; assert bytes unchanged": [
@@ -660,6 +760,11 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051417780
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055284990
       }
     ],
     "15.1 Write regression test for `a + b + c` — exactly 2 `arithmetic_swap` mutants with distinct `ast_path` values confirm structural-path deduplication works for nodes sharing `(type, lineno, col_offset)`": [
@@ -667,6 +772,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051418077
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055289266
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055581638
       }
     ],
     "15.2 Write regression test for `a < b < c` — exactly 2 `comparison_flip` mutants; each replaces one `<` with `<=` while leaving the other unchanged": [
@@ -674,6 +789,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051418359
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055293028
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055591537
       }
     ],
     "15.3 Write regression tests for numeric edge cases: `0`, `-3`, `0.0`, and a float near `sys.float_info.max`; assert exact mutated values and that dropped mutants (non-finite) do not appear": [
@@ -681,6 +806,16 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051418644
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055296995
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055596092
       }
     ],
     "16.1 Set `requires-python = \">=3.10\"` in `[project]`": [
@@ -688,6 +823,11 @@
         "executionId": "83d4b069-f574-4376-97d9-8f3e4424b66a",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796051418928
+      },
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055601310
       }
     ],
     "16.2 Populate `[project.optional-dependencies] test` with `pytest` and `hypothesis`": [
@@ -786,6 +926,27 @@
         "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
         "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
         "timestamp": 1796053553236
+      }
+    ],
+    "13. Unit tests — operator test classes": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796054807695
+      }
+    ],
+    "14. Hypothesis property-based tests": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055285161
+      }
+    ],
+    "15. Regression tests: nested expressions, chained comparisons, numeric edge cases": [
+      {
+        "executionId": "4c52cca9-22f9-43a9-afb5-229cc0fcc5fa",
+        "chatSessionId": "sess_d8e29fb7-54d7-49a5-8269-5dd9999eba37",
+        "timestamp": 1796055596289
       }
     ]
   }

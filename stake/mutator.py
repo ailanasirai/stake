@@ -4,10 +4,10 @@ import ast
 import copy
 import math
 import logging
+import os
 import tokenize
-import io
 from pathlib import Path
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 # NodePath: sequence of (field_name, list_index_or_None) steps from Module root to a node
 NodePath = list[tuple[str, int | None]]
@@ -62,8 +62,8 @@ def parse_source(path: Path) -> tuple[str, ast.Module]:
 
 def _is_test_file(path: Path) -> bool:
     """Return True if *path* follows the conventional Python test filename pattern."""
-    name = path.name.lower()
-    return name.startswith("test_") or name.endswith("_test.py")
+    name = os.path.normcase(path.name)
+    return (name.startswith("test_") and name.endswith(".py")) or name.endswith("_test.py")
 
 
 def _build_path(root: ast.AST, target: ast.AST) -> NodePath | None:
@@ -244,16 +244,20 @@ class ASTWalker:
                           op_name, getattr(original_node, "lineno", "?"))
             return
 
-        path_tuple = tuple(path)
-        dedup_key  = (op_name, path_tuple, mutated_str)
+        dedup_key = (
+            op_name,
+            getattr(original_node, "lineno", 0),
+            getattr(original_node, "col_offset", 0),
+            mutated_str,
+        )
         if dedup_key in self.seen:
             return
-        self.seen.add(dedup_key)
 
         mutated_source = self._build_source(path, mutated_node, op_name,
                                             getattr(original_node, "lineno", 0))
         if mutated_source is None:
             return
+        self.seen.add(dedup_key)
 
         index = len(self.records)
         lineno = getattr(original_node, "lineno", 0)
@@ -394,12 +398,8 @@ def generate_mutants(
     source_text, tree = parse_source(source_path)
 
     # Pre-mutation compile validation — distinguish original source errors from mutant errors
-    try:
-        compile(source_text, str(source_path), "exec")
-    except SyntaxError as exc:
-        raise SyntaxError(
-            f"Original source file '{source_path}' is not compilable: {exc}"
-        ) from exc
+    # The filename attributes the error to the input; preserve all parser details.
+    compile(source_text, str(source_path), "exec")
 
     # Auto-infer is_test_file from filename when not explicitly provided
     if is_test_file is None:
