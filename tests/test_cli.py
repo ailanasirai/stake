@@ -90,6 +90,9 @@ class TestDiscoverTargets:
 class TestBuildParser:
     def test_hunt_command_exists(self):
         parser = _build_parser()
+        with pytest.raises(SystemExit) as missing:
+            parser.parse_args(["hunt"])
+        assert missing.value.code == 2
         args = parser.parse_args(["hunt", "some_file.py"])
         assert args.command == "hunt"
         assert args.target == "some_file.py"
@@ -150,6 +153,8 @@ class TestCliExitCodes:
     def test_no_mutants_exits_0(self, tmp_path):
         empty = tmp_path / "empty.py"
         empty.write_text("# no mutatable code\n")
+        (tmp_path / "tests").mkdir()
+        (tmp_path / "tests" / "test_empty.py").write_text("def test_ok(): assert True\n")
         out = tmp_path / "report.json"
         with pytest.raises(SystemExit) as exc_info:
             with patch("sys.argv", ["stake", "hunt", str(empty),
@@ -161,6 +166,7 @@ class TestCliExitCodes:
     def test_baseline_failure_exits_1(self, tmp_path):
         target = tmp_path / "calc.py"
         target.write_text("def add(a, b): return a + b\n")
+        (tmp_path / "tests").mkdir()
         fake_mutant = MagicMock()
 
         from stake.runner import BaselineFailureError
@@ -176,6 +182,7 @@ class TestCliExitCodes:
     def test_successful_run_exits_0(self, tmp_path):
         target = tmp_path / "calc.py"
         target.write_text("def add(a, b): return a + b\n")
+        (tmp_path / "tests").mkdir()
         out = tmp_path / "report.json"
 
         # Build a minimal fake MutantResult
@@ -241,13 +248,17 @@ class TestCliEndToEnd:
             timeout=120,
         )
 
-        # May exit 0 or 1 depending on whether tests exist in the fixtures dir
-        # The key assertion: no unhandled exception (exit code != 2+)
-        assert result.returncode in (0, 1), (
+        assert result.returncode == 0, (
             f"Unexpected exit code {result.returncode}\n"
             f"stdout: {result.stdout}\n"
             f"stderr: {result.stderr}"
         )
+        assert "[1/8] Testing mutant" in result.stdout
+        assert " ... killed" in result.stdout
+        assert " ... survived (possibly equivalent)" in result.stdout
+        for summary in ("Mutants total    : 8", "Killed (existing): 6", "Survived         : 2",
+                        "Score before     : 75.0%", "Score after      : 75.0%", str(out)):
+            assert summary in result.stdout
 
     def test_subprocess_produces_report(self, tmp_path):
         """When run succeeds, report.json is valid JSON with the expected shape."""
@@ -273,9 +284,56 @@ class TestCliEndToEnd:
             timeout=120,
         )
 
-        if result.returncode == 0 and out.exists():
-            report = json.loads(out.read_text())
-            assert "target" in report
-            assert "score_before" in report
-            assert "score_after" in report
-            assert "mutants" in report
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert out.is_file()
+        report = json.loads(out.read_text())
+        assert report["target"] == "calc.py"
+        assert report["score_before"] == 0.75
+        assert report["score_after"] == 0.75
+        assert len(report["mutants"]) == 8
+        assert {m["status"] for m in report["mutants"]} == {"killed_by_existing", "possibly_equivalent"}
+
+
+class TestCliCorrections:
+    def test_directory_target_rejected(self, tmp_path, capsys):
+        (tmp_path / "calc.py").write_text("x = 1")
+        with patch("sys.argv", ["stake", "hunt", str(tmp_path)]), pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 1
+        assert "directory targets are unsupported" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("option, value", [("--timeout", "0"), ("--attempts", "-1"), ("--module", "pkg..calc"), ("--tests", "../outside")])
+    def test_invalid_options_do_not_execute(self, tmp_path, option, value):
+        target = tmp_path / "calc.py"
+        target.write_text("x = 1")
+        (tmp_path / "tests").mkdir()
+        with patch("sys.argv", ["stake", "hunt", str(target), option, value]), \
+             patch("stake.cli.generate_mutants") as generate, pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 1
+        generate.assert_not_called()
+
+    def test_runtime_failure_has_nonzero_exit_and_unresolved_summary(self, tmp_path, capsys):
+        target = tmp_path / "calc.py"
+        target.write_text("x = 1")
+        (tmp_path / "tests").mkdir()
+        from tests.test_reporter import _fake_result
+        result = _fake_result("error")
+        out = tmp_path / "report.json"
+        with patch("sys.argv", ["stake", "hunt", str(target), "--output", str(out)]), \
+             patch("stake.cli.run_mutants", return_value=[result]), pytest.raises(SystemExit) as status:
+            main()
+        assert status.value.code == 1
+        stdout = capsys.readouterr().out
+        assert "Survived         : 0" in stdout
+        assert "Unresolved       : 1" in stdout
+        assert json.loads(out.read_text())["mutants"][0]["status"] == "error"
+
+    def test_source_cannot_be_used_as_output(self, tmp_path):
+        target = tmp_path / "calc.py"
+        target.write_text("x = 1")
+        (tmp_path / "tests").mkdir()
+        with patch("sys.argv", ["stake", "hunt", str(target), "--output", str(target)]), pytest.raises(SystemExit) as status:
+            main()
+        assert status.value.code == 1
+        assert target.read_text() == "x = 1"

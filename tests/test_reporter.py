@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from hypothesis import given, settings, strategies as st
 
 from stake.mutator import MutantRecord
 from stake.reporter import write_report
@@ -192,3 +195,59 @@ class TestWriteReport:
         write_report([result], target, tmp_path, out)
         report = json.loads(out.read_text())
         assert report["mutants"][0]["rejected_candidates"] == result.rejected_candidates
+
+    def test_infrastructure_statuses_are_not_kills_or_survivors(self, tmp_path):
+        results = [_fake_result(status, str(i)) for i, status in enumerate(
+            ["killed_by_existing", "error", "timeout", "killed_by_stake"])]
+        output = tmp_path / "report.json"
+        write_report(results, tmp_path / "src/calc.py", tmp_path, output)
+        report = json.loads(output.read_text())
+        assert report["target"] == "src/calc.py"
+        assert report["score_before"] == 0.25
+        assert report["score_after"] == 0.5
+        assert [r["status"] for r in report["mutants"]] == [r.status for r in results]
+        assert list(report) == ["target", "score_before", "score_after", "mutants"]
+        assert list(report["mutants"][0]) == [
+            "id", "function", "line", "operator", "original", "mutated",
+            "status", "new_test", "rejected_candidates",
+        ]
+
+    def test_duplicate_ids_rejected_without_overwriting_report(self, tmp_path):
+        out = tmp_path / "report.json"
+        out.write_text("previous report")
+        with pytest.raises(ValueError, match="unique"):
+            write_report([_fake_result(), _fake_result()], tmp_path / "calc.py", tmp_path, out)
+        assert out.read_text() == "previous report"
+
+    def test_atomic_failure_preserves_previous_report_and_cleans_temp(self, tmp_path):
+        out = tmp_path / "report.json"
+        out.write_text("previous report")
+        unrelated = tmp_path / "report.tmp"
+        unrelated.write_text("unrelated data")
+        with patch("stake.reporter.os.replace", side_effect=OSError("failed")):
+            with pytest.raises(OSError):
+                write_report([], tmp_path / "calc.py", tmp_path, out)
+        assert out.read_text() == "previous report"
+        assert unrelated.read_text() == "unrelated data"
+        assert not list(tmp_path.glob(".report.json.*.tmp"))
+
+    def test_unknown_status_rejected(self, tmp_path):
+        with pytest.raises(ValueError, match="unknown"):
+            write_report([_fake_result("invalid")], tmp_path / "calc.py", tmp_path, tmp_path / "report.json")
+
+    @given(st.lists(st.sampled_from([
+        "survived", "possibly_equivalent", "error", "timeout", "killed_by_existing", "killed_by_stake",
+    ]), max_size=20))
+    @settings(max_examples=100, deadline=None)
+    def test_report_properties(self, statuses):
+        # Feature: runner-cli, Properties 5, 6, 7
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            results = [_fake_result(status, f"m{i}") for i, status in enumerate(statuses)]
+            write_report(results, root / "calc.py", root, root / "report.json")
+            report = json.loads((root / "report.json").read_text())
+        total = len(statuses)
+        assert report["score_before"] == (round(statuses.count("killed_by_existing") / total, 2) if total else 0)
+        assert report["score_after"] == (round(sum(s.startswith("killed_") for s in statuses) / total, 2) if total else 0)
+        assert 0 <= report["score_before"] <= report["score_after"] <= 1
+        assert len({r["id"] for r in report["mutants"]}) == total
