@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stake Graveyard</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#0d1117; --panel:#151b23; --panel2:#1b232d; --line:#2b3441;
+  --text:#e8edf3; --mute:#93a0b0;
+  --green:#3fb97a; --red:#f0707a; --amber:#e6b84a; --grey:#7b8797; --ghost:#c4ccff;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:radial-gradient(1200px 500px at 50% -10%, #1a2230 0%, var(--bg) 60%) no-repeat, var(--bg);
+  color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh}
+main{max-width:1080px; margin:0 auto; padding:24px 16px 64px}
+h1{font-size:clamp(1.7rem,4vw,2.4rem); margin:0; letter-spacing:.01em}
+.sub{color:var(--mute); margin:4px 0 0}
+header.top{display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:8px 0 20px}
+.guide{display:flex; gap:12px; align-items:flex-start; margin-left:auto; max-width:420px}
+.guide svg{flex:none; width:56px; height:56px; animation:float 4s ease-in-out infinite}
+.bubble{background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:10px 14px; color:var(--ghost); font-size:.95rem}
+@keyframes float{50%{transform:translateY(-5px)}}
+@media (prefers-reduced-motion:reduce){.guide svg{animation:none}}
+
+.score{display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-bottom:16px}
+.score .num{font-size:1.9rem; font-weight:700}
+.score .arrow{color:var(--mute); font-size:1.4rem}
+.score .after{color:var(--green)}
+.score .meta{color:var(--mute); font-size:.9rem; margin-left:auto}
+.chips{display:flex; gap:8px; flex-wrap:wrap; margin:0 0 18px}
+.chip{background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 14px; cursor:pointer; font:inherit; font-size:.9rem}
+.chip[aria-pressed="true"]{border-color:var(--ghost); background:var(--panel2)}
+.chip:focus-visible,.stone:focus-visible,button:focus-visible{outline:2px solid var(--ghost); outline-offset:2px}
+
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:18px}
+.stone{all:unset; box-sizing:border-box; cursor:pointer; display:block; text-align:center;
+  background:linear-gradient(#1d2631,#151b23); border:1px solid var(--line); border-radius:90px 90px 10px 10px;
+  padding:34px 16px 18px; min-height:210px; transition:transform .15s, border-color .15s}
+.stone:hover{transform:translateY(-3px)}
+.stone .rip{font-size:.72rem; letter-spacing:.2em; color:var(--mute)}
+.stone .fn{font-weight:650; margin:8px 0 2px; word-break:break-word}
+.stone .where{color:var(--mute); font-size:.82rem}
+.stone .diff{font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.85rem; margin:10px 0; word-break:break-word}
+.stone .tag{display:inline-block; font-size:.78rem; border-radius:999px; padding:2px 10px; border:1px solid currentColor}
+.stone.existing{border-color:#3b4452} .existing .tag{color:var(--grey)}
+.stone.stake{border-color:#2a6b4b; box-shadow:0 0 22px rgba(63,185,122,.12)} .stake .tag{color:var(--green)}
+.stone.survived{border-color:#7a3a40} .survived .tag{color:var(--red)}
+.stone.equiv{border-color:#6f5b25} .equiv .tag{color:var(--amber)}
+.stone.unknown .tag{color:var(--grey)}
+
+.state{background:var(--panel); border:1px dashed var(--line); border-radius:16px; padding:36px 20px; text-align:center}
+.state h2{margin:8px 0 6px}
+.state p{color:var(--mute); margin:0 auto 16px; max-width:520px}
+.state svg{width:84px; height:84px}
+.row{display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
+button.btn,label.btn{background:var(--ghost); color:#11151c; border:0; border-radius:10px; padding:9px 16px; font:inherit; font-weight:600; cursor:pointer}
+button.btn.alt,label.btn.alt{background:var(--panel2); color:var(--text); border:1px solid var(--line)}
+code{background:var(--panel2); padding:1px 6px; border-radius:6px; font-size:.9em}
+.demo-note{color:var(--amber); font-size:.9rem; margin:0 0 12px}
+
+dialog{background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:16px; padding:0; width:min(680px,calc(100vw - 24px))}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dlg{padding:20px}
+.dlg h3{margin:0 0 4px}
+.dlg .lbl{color:var(--mute); font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; margin:16px 0 6px}
+pre{background:#0b0f14; border:1px solid var(--line); border-radius:10px; padding:12px; overflow:auto; margin:0; font:.85rem/1.5 ui-monospace,Menlo,Consolas,monospace; white-space:pre}
+.minus{color:var(--red)} .plus{color:var(--green)}
+ul.rej{margin:0; padding-left:20px; color:var(--mute)}
+.close{float:right}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div>
+      <h1>The Graveyard</h1>
+      <p class="sub">Every bug Stake planted, and what happened to it.</p>
+    </div>
+    <div class="guide" aria-live="polite">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 56V28C12 15 21 8 32 8s20 7 20 20v28l-7-6-6 6-7-6-6 6-7-6z" fill="#e9ecff"/><circle cx="25" cy="29" r="4" fill="#11151c"/><circle cx="39" cy="29" r="4" fill="#11151c"/><ellipse cx="32" cy="40" rx="4" ry="3" fill="#11151c"/></svg>
+      <div class="bubble" id="guide">Hello. I am the keeper. Load a report and I will show you around.</div>
+    </div>
+  </header>
+  <div id="app"></div>
+</main>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+
+<script>
+const DEMO = {"target": "calc.py", "score_before": 0.62, "score_after": 0.81, "mutants": [{"id": "m1", "function": "is_adult", "line": 12, "operator": "comparison_flip", "original": ">=", "mutated": ">", "status": "killed_by_stake", "new_test": "from calc import is_adult\n\ndef test_is_adult_boundary():\n    assert is_adult(18) is True", "rejected_candidates": [{"reason": "passed on the buggy version"}, {"reason": "failed on the original code"}]}, {"id": "m2", "function": "is_adult", "line": 12, "operator": "numeric_tweak", "original": "18", "mutated": "19", "status": "killed_by_stake", "new_test": "from calc import is_adult\n\ndef test_is_adult_at_18():\n    assert is_adult(18)", "rejected_candidates": []}, {"id": "m3", "function": "total_price", "line": 27, "operator": "arithmetic_swap", "original": "*", "mutated": "+", "status": "killed_by_existing"}, {"id": "m4", "function": "total_price", "line": 29, "operator": "condition_negation", "original": "if qty > 0", "mutated": "if not qty > 0", "status": "killed_by_existing"}, {"id": "m5", "function": "apply_discount", "line": 41, "operator": "arithmetic_swap", "original": "-", "mutated": "+", "status": "survived", "rejected_candidates": [{"reason": "does not assert about the target function"}, {"reason": "flaky: not stable across repeated runs"}]}, {"id": "m6", "function": "clamp", "line": 8, "operator": "comparison_flip", "original": "<", "mutated": "<=", "status": "possibly_equivalent"}, {"id": "m7", "function": "clamp", "line": 10, "operator": "comparison_flip", "original": ">", "mutated": ">=", "status": "killed_by_stake", "new_test": "from calc import clamp\n\ndef test_clamp_upper_bound():\n    assert clamp(10, 0, 10) == 10", "rejected_candidates": []}, {"id": "m8", "function": "apply_discount", "line": 43, "operator": "numeric_tweak", "original": "100", "mutated": "101", "status": "survived"}]};
+
+const STATUS = {
+  killed_by_existing: {label:"Died young", cls:"existing", blurb:"Your existing tests already caught this bug."},
+  killed_by_stake:    {label:"Exorcised by Stake", cls:"stake", blurb:"Stake wrote a verified test that kills this bug."},
+  survived:           {label:"Still haunting", cls:"survived", blurb:"Nothing catches this bug yet."},
+  possibly_equivalent:{label:"Maybe a ghost", cls:"equiv", blurb:"This change may behave exactly like the original, so no test can tell them apart."}
+};
+const UNKNOWN = {label:"Unknown", cls:"unknown", blurb:"This status is not in the contract."};
+
+const app = document.getElementById("app");
+const guide = document.getElementById("guide");
+const dlg = document.getElementById("dlg");
+const dlgBody = document.getElementById("dlgBody");
+let report = null, filter = "all", isDemo = false;
+
+const ghostSvg = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 56V28C12 15 21 8 32 8s20 7 20 20v28l-7-6-6 6-7-6-6 6-7-6z" fill="#e9ecff"/><circle cx="25" cy="29" r="4" fill="#11151c"/><circle cx="39" cy="29" r="4" fill="#11151c"/><ellipse cx="32" cy="40" rx="4" ry="3" fill="#11151c"/></svg>';
+
+function el(tag, props, ...kids){
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(props||{})){
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const kid of kids) n.append(kid);
+  return n;
+}
+const pct = x => (typeof x === "number" ? Math.round(x*100) + "%" : null);
+const info = s => STATUS[s] || UNKNOWN;
+
+function showState(title, text){
+  guide.textContent = title;
+  const fileInput = el("input", {type:"file", accept:"application/json,.json", hidden:"", onchange:e => readFile(e.target.files[0])});
+  const pick = el("label", {class:"btn"}, "Load a report.json", fileInput);
+  const demo = el("button", {class:"btn alt", onclick:() => load(DEMO, true)}, "Show demo data");
+  const box = el("div", {class:"state"});
+  box.innerHTML = ghostSvg;
+  box.append(el("h2", {}, title), el("p", {}, text), el("div", {class:"row"}, pick, demo));
+  app.replaceChildren(box);
+}
+
+function emptyState(){
+  showState("The graveyard is empty",
+    "There is no report.json next to this page yet. Run Stake on a Python file first, or load a report yourself.");
+}
+
+function readFile(file){
+  if (!file) return;
+  file.text().then(t => {
+    let data;
+    try { data = JSON.parse(t); }
+    catch { return showState("That is not a report. That is a ghost story.", "The file is not valid JSON. Check that it came from Stake."); }
+    load(data, false);
+  });
+}
+
+function load(data, demo){
+  isDemo = demo;
+  if (!data || typeof data !== "object" || !Array.isArray(data.mutants)){
+    return showState("This report has no mutants field", "Expected an object with a mutants list. It looks like a different kind of file.");
+  }
+  if (data.mutants.length === 0){
+    return showState("No bugs planted", "This report lists zero mutants. Either the file has nothing to mutate, or Stake had nowhere to hide a bug.");
+  }
+  report = data; filter = "all"; render();
+}
+
+function counts(){
+  const c = {all:report.mutants.length, killed_by_existing:0, killed_by_stake:0, survived:0, possibly_equivalent:0, unknown:0};
+  for (const m of report.mutants){ if (c[m.status] !== undefined && m.status !== "all") c[m.status]++; else c.unknown++; }
+  return c;
+}
+
+function render(){
+  const c = counts();
+  const parts = [];
+  if (isDemo) parts.push(el("p", {class:"demo-note"}, "Showing demo data, not a real run."));
+
+  const score = el("div", {class:"score"});
+  const b = pct(report.score_before), a = pct(report.score_after);
+  if (b && a){
+    score.append(el("div", {}, el("div", {class:"sub"}, "Mutation score"),
+      el("div", {}, el("span", {class:"num"}, b), el("span", {class:"arrow"}, "  →  "), el("span", {class:"num after"}, a))));
+  }
+  const meta = [];
+  if (report.target) meta.push("Target: " + report.target);
+  meta.push(c.all + " mutants");
+  score.append(el("div", {class:"meta"}, meta.join(" · ")));
+  parts.push(score);
+
+  const chips = el("div", {class:"chips", role:"group", "aria-label":"Filter by status"});
+  const defs = [["all","All"],["killed_by_stake","Exorcised by Stake"],["survived","Still haunting"],["killed_by_existing","Died young"],["possibly_equivalent","Maybe a ghost"]];
+  for (const [key,label] of defs){
+    if (key !== "all" && !c[key]) continue;
+    chips.append(el("button", {class:"chip", "aria-pressed": String(filter===key), onclick:() => {filter = key; render();}}, label + " (" + c[key] + ")"));
+  }
+  parts.push(chips);
+
+  const grid = el("div", {class:"grid"});
+  for (const m of report.mutants){
+    const known = STATUS[m.status] ? m.status : "unknown";
+    if (filter !== "all" && known !== filter) continue;
+    const s = info(m.status);
+    const stone = el("button", {class:"stone " + s.cls, "aria-label": s.label + ": " + (m.function||"unknown function"), onclick:() => openDetail(m)},
+      el("div", {class:"rip"}, "R.I.P."),
+      el("div", {class:"fn"}, m.function || "unknown"),
+      el("div", {class:"where"}, (m.line != null ? "line " + m.line : "") + (m.operator ? " · " + m.operator.replace(/_/g," ") : "")),
+      el("div", {class:"diff"}, (m.original != null && m.mutated != null) ? m.original + "  →  " + m.mutated : ""),
+      el("span", {class:"tag"}, s.label));
+    grid.append(stone);
+  }
+  parts.push(grid);
+  app.replaceChildren(...parts);
+
+  if (c.survived) guide.textContent = c.survived + (c.survived === 1 ? " bug is" : " bugs are") + " still haunting this code. Click a tombstone to see it.";
+  else if (c.killed_by_stake) guide.textContent = "Every bug is dead, and " + c.killed_by_stake + " of them died to tests Stake wrote. Rest in peace.";
+  else guide.textContent = "All of these were already caught by your tests. Suspiciously well behaved.";
+}
+
+function openDetail(m){
+  const s = info(m.status);
+  const body = [];
+  body.push(el("button", {class:"btn alt close", onclick:() => dlg.close()}, "Close"));
+  body.push(el("h3", {}, (m.function || "unknown") + (m.line != null ? " : line " + m.line : "")));
+  body.push(el("div", {class:"sub"}, s.label + ". " + s.blurb));
+  if (m.original != null && m.mutated != null){
+    body.push(el("div", {class:"lbl"}, "The planted bug (" + (m.operator || "unknown operator") + ")"));
+    body.push(el("pre", {}, el("span", {class:"minus"}, "- " + m.original), "\n", el("span", {class:"plus"}, "+ " + m.mutated)));
+  }
+  if (m.new_test){
+    body.push(el("div", {class:"lbl"}, "Test Stake wrote (verified)"));
+    body.push(el("pre", {}, m.new_test));
+  }
+  if (Array.isArray(m.rejected_candidates) && m.rejected_candidates.length){
+    body.push(el("div", {class:"lbl"}, "Rejected attempts"));
+    const ul = el("ul", {class:"rej"});
+    for (const r of m.rejected_candidates) ul.append(el("li", {}, String((r && r.reason) || "rejected")));
+    body.push(ul);
+  }
+  dlgBody.replaceChildren(...body);
+  dlg.showModal();
+}
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => { e.preventDefault(); readFile(e.dataTransfer.files[0]); });
+
+fetch("report.json", {cache:"no-store"})
+  .then(r => { if (!r.ok) throw new Error("missing"); return r.text(); })
+  .then(t => { let d; try { d = JSON.parse(t); } catch { return showState("That is not a report. That is a ghost story.", "report.json is not valid JSON."); } load(d, false); })
+  .catch(emptyState);
+</script>
+</body>
+</html>
