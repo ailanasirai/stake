@@ -2,17 +2,18 @@
 
 ## Introduction
 
-The `runner-cli` module is Phase 02 of **Stake**, an open-source Python mutation testing tool. It consumes the `MutantRecord` list produced by Phase 01's `generate_mutants`, executes the project's existing pytest suite against each mutant in a temporary isolated copy of the project, classifies each mutant as killed or survived, and writes a `report.json` file. It also exposes a `stake hunt` command-line interface so developers can run mutation testing from a terminal.
+The `runner-cli` module is Phase 02 of **Stake**, an open-source Python mutation testing tool. It consumes the `MutantRecord` list produced by Phase 01's `generate_mutants`, executes the project's existing pytest suite against each mutant in a temporary isolated copy of the project, classifies each mutant as killed or survived, attempts to generate and verify tests for surviving mutants, and writes a `report.json` file. It also exposes a `stake hunt` command-line interface so developers can run mutation testing from a terminal.
 
-Phase 02 does not call the LLM generator. Its scope ends at `score_before`: the fraction of mutants killed by the existing test suite. `score_after`, `killed_by_stake`, and `possibly_equivalent` statuses are reserved for Phase 03.
+This spec covers the complete mutation testing pipeline: baseline validation, existing-test classification (`score_before`), LLM-based test generation and verification for surviving mutants (`score_after`), and the final report. The pipeline is fully implemented in this phase.
 
 This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/reporter.py`) and additions to `pyproject.toml`. It does not modify `stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`, or any existing test file.
 
 ## Glossary
 
-- **Runner**: The `stake/runner.py` module that executes the existing pytest suite against each mutant.
+- **Runner**: The `stake/runner.py` module that executes the existing pytest suite against each mutant and runs the generation loop.
 - **CLI**: The `stake/cli.py` module that exposes the `stake hunt` command using `argparse`.
 - **Reporter**: The `stake/reporter.py` module that serialises mutation results to `report.json`.
+- **Pipeline**: The complete mutation testing workflow: baseline → mutant execution → existing-test classification → LLM generation → verification → report.
 - **Mutant_Record**: The `MutantRecord` dataclass produced by `generate_mutants` in Phase 01. Its fields are defined in `stake/mutator.py` and must not be altered by Phase 02.
 - **Mutant_Result**: A data object produced by the Runner for each mutant, carrying the `MutantRecord`, derived metadata, and the execution outcome.
 - **Original_Source**: The unmodified text of the target Python file as read from disk before any mutations are applied.
@@ -23,11 +24,16 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 - **Project_Root**: The directory the Runner treats as the root of the project tree. Used as the base for path derivation and directory copying.
 - **Test_Dir**: The directory or glob pattern passed to pytest when running the test suite. Defaults to `tests/`.
 - **Score_Before**: The fraction `killed_by_existing_count / total_mutant_count`, rounded to two decimal places. Represents how many mutants the existing tests already kill. Equals `0.0` when `total_mutant_count` is zero.
-- **Status**: A string classifying the outcome of running the existing tests against one mutant. Phase 02 values are `killed_by_existing`, `survived`, `timeout`, and `error`.
+- **Score_After**: The fraction `(killed_by_existing + killed_by_stake) / total_mutant_count`, rounded to two decimal places. Represents how many mutants are killed by existing tests or generated+verified tests combined. Equals `0.0` when `total_mutant_count` is zero.
+- **Status**: A string classifying the outcome of running all pipeline stages against one mutant. Values are `killed_by_existing`, `killed_by_stake`, `survived`, `timeout`, `error`, and `possibly_equivalent`.
+- **Killed_By_Stake**: A mutant for which `generate_test()` produced a test that `verify()` accepted.
+- **Possibly_Equivalent**: A mutant that survived existing tests and for which all generator attempts failed or were rejected by the verifier.
+- **Rejected_Candidates**: The list of `{"test": str, "reason": str}` dicts for attempts that were rejected by `verify()`.
+- **Max_Generation_Attempts**: The maximum number of `generate_test()` attempts per surviving mutant before it is marked `possibly_equivalent`. Default 3.
 - **Report**: The `report.json` file written by the Reporter. Its field names and structure are fixed by the team contract and must not be changed.
-- **Verifier**: The `verify()` function in `stake/verifier.py`. Phase 02 does not call it, but the Runner must expose enough data so Phase 03 can call it without Runner API changes.
+- **Verifier**: The `verify()` function in `stake/verifier.py`. Phase 02 calls it for each generated candidate.
 - **Src_Layout**: A project structure where importable packages live under a `src/` subdirectory rather than directly at the project root.
-- **Generator**: The `generate_test()` function in `stake/generator.py`. Phase 02 does not call it, but `Mutant_Result` is designed to feed it in Phase 03.
+- **Generator**: The `generate_test()` function in `stake/generator.py`. Phase 02 calls it for each `survived` mutant.
 - **Mock_Mode**: Generator mode activated by `STAKE_MOCK=1` or `mock=True`. Returns a deliberately weak test without making any API call. Used in all tests.
 - **Cache_Dir**: The `.stake_cache/` directory at the project root where the Generator stores cached Gemini responses. Excluded from Git.
 - **Function_Source**: The full source text of the function named in `MutantRecord.function_name`, extracted from `original_source` by the Runner and stored in `Mutant_Result`.
@@ -81,7 +87,7 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 
 ### Requirement 4: Mutant Classification
 
-**User Story:** As a developer, I want each mutant to receive an unambiguous status classification, so that the report accurately reflects which mutants the existing tests catch and which survive.
+**User Story:** As a developer, I want each mutant to receive an unambiguous status classification, so that the report accurately reflects which mutants the existing tests catch, which are killed by generated tests, and which survive all attempts.
 
 #### Acceptance Criteria
 
@@ -92,6 +98,10 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 5. THE Runner SHALL NOT classify a `timeout` or `error` outcome as `killed_by_existing`.
 6. THE Runner SHALL treat only `killed_by_existing` as a kill for the purposes of `Score_Before` calculation. `timeout` and `error` outcomes SHALL be excluded from the killed count.
 7. THE Runner SHALL record the actual outcome status (`timeout` or `error`) in the `Mutant_Result` so the Reporter can include it in `report.json`.
+8. WHEN `generate_test()` produces a candidate test that `verify()` accepts for a mutant that survived existing tests, THE Runner SHALL assign the status `killed_by_stake` to that mutant and SHALL record the accepted test code in the `Mutant_Result.new_test` field.
+9. WHEN all `Max_Generation_Attempts` for a surviving mutant produce candidates that `verify()` rejects, THE Runner SHALL assign the status `possibly_equivalent` to that mutant. THE Runner SHALL record all rejected `(test_code, reason)` pairs in `Mutant_Result.rejected_candidates`.
+10. THE Runner SHALL NOT attempt generation for mutants already classified as `killed_by_existing`, `timeout`, or `error`. Only `survived` mutants enter the generation loop.
+11. THE Runner SHALL handle `GeneratorError` from `generate_test()` gracefully: a `GeneratorError` on one attempt SHALL be treated as a failed candidate (count toward `Max_Generation_Attempts`) and SHALL NOT abort the entire run.
 
 ---
 
@@ -111,14 +121,14 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 
 ### Requirement 6: Verifier Integration Surface
 
-**User Story:** As the Phase 03 Generator, I want the Runner's output to include everything the Verifier needs, so that Phase 03 can call `verify()` without re-reading files or changing the Runner API.
+**User Story:** As the Generator integration within Phase 02, I want the Runner's output to include everything the Verifier needs, so that `verify()` can be called without re-reading files or changing the Runner API.
 
 #### Acceptance Criteria
 
-1. THE Runner SHALL expose a `Mutant_Result` data object for each mutant containing at minimum: the full `Mutant_Record` (all fields), `original_source` (the original source text of the target file), `mutant_source` (equal to `MutantRecord.mutated_source`), `module_name` (the derived or overridden Module_Name), `target_path` (the absolute path to the target file), `project_root` (the absolute path to the Project_Root), and `status` (the Phase 02 outcome string).
-2. THE `Mutant_Result` fields `original_source`, `mutant_source`, `module_name`, `target_path`, and `project_root` SHALL be sufficient to call `verifier.verify(original_source, mutant_source, test_code, module_name, target_function)` in Phase 03 without any additional file reads or path computations by the caller.
-3. THE Runner's public function signature SHALL accept `MutantRecord` list and project configuration as inputs and SHALL return a list of `Mutant_Result` objects, so that Phase 03 can be integrated by consuming this list directly.
-4. THE `Mutant_Result` fields SHALL also satisfy the input requirements of `generate_test()` as specified in Requirement 14, so that Phase 03 can call both `generate_test()` and `verify()` from a single `Mutant_Result` without additional data gathering.
+1. THE Runner SHALL expose a `Mutant_Result` data object for each mutant containing at minimum: the full `Mutant_Record` (all fields), `original_source` (the original source text of the target file), `mutant_source` (equal to `MutantRecord.mutated_source`), `module_name` (the derived or overridden Module_Name), `target_path` (the absolute path to the target file), `project_root` (the absolute path to the Project_Root), and `status` (the pipeline outcome string).
+2. THE `Mutant_Result` fields `original_source`, `mutant_source`, `module_name`, `target_path`, and `project_root` SHALL be sufficient to call `verifier.verify(original_source, mutant_source, test_code, module_name, target_function)` without any additional file reads or path computations by the caller.
+3. THE Runner's public function signature SHALL accept `MutantRecord` list and project configuration as inputs and SHALL return a list of `Mutant_Result` objects.
+4. THE `Mutant_Result` fields SHALL also satisfy the input requirements of `generate_test()` as specified in Requirement 14, so that `generate_test()` and `verify()` can both be called from a single `Mutant_Result` without additional data gathering.
 
 ---
 
@@ -134,19 +144,20 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
    {
      "target": "<relative path from project root to target file>",
      "score_before": <float, 2 decimal places>,
+     "score_after": <float, 2 decimal places>,
      "mutants": [ ... ]
    }
    ```
 
 2. THE Reporter SHALL write each entry in the `mutants` array with exactly the following fields in this order: `id`, `function`, `line`, `operator`, `original`, `mutated`, `status`, `new_test`, `rejected_candidates`. No additional fields shall be included.
 3. THE Reporter SHALL map `Mutant_Result` fields to `report.json` mutant fields as follows: `MutantRecord.mutant_id` → `id`; `MutantRecord.function_name` → `function`; `MutantRecord.line_number` → `line`; `MutantRecord.operator` → `operator`; `MutantRecord.original` → `original`; `MutantRecord.mutated` → `mutated`; `Mutant_Result.status` → `status`.
-4. THE Reporter SHALL set `new_test` to `null` and `rejected_candidates` to `[]` for every mutant entry in Phase 02.
-5. THE Reporter SHALL compute `score_before` as `killed_by_existing_count / total_mutant_count` rounded to two decimal places. WHEN `total_mutant_count` is zero, THE Reporter SHALL set `score_before` to `0.0` and SHALL NOT perform division.
+4. THE Reporter SHALL set `new_test` to the accepted test code string when a generated test was accepted, or `null` when no accepted test exists. THE Reporter SHALL set `rejected_candidates` to a list of `{"test": str, "reason": str}` objects, or `[]` when empty.
+5. THE Reporter SHALL compute `score_before` as `killed_by_existing_count / total_mutant_count` rounded to two decimal places, and `score_after` as `(killed_by_existing_count + killed_by_stake_count) / total_mutant_count` rounded to two decimal places. WHEN `total_mutant_count` is zero, THE Reporter SHALL set both scores to `0.0` and SHALL NOT perform division.
 6. THE Reporter SHALL ensure all mutant `id` values within a single report are unique.
 7. THE Reporter SHALL write `report.json` atomically: write to a temporary file in the same directory as the output path, then rename the temporary file to the final output path, so that a partial write never produces a corrupt report.
 8. THE Reporter SHALL produce valid, parseable JSON. WHEN the output is re-parsed with `json.loads`, the result SHALL equal the data structure that was serialised.
 9. THE Reporter SHALL use a fixed field order (not `sort_keys`) matching the contract order defined in criterion 2, so that the output is deterministic and human-readable.
-10. THE Reporter SHALL record the actual outcome status in the `status` field for `timeout` and `error` mutants (i.e. the string `"timeout"` or `"error"`), not `"survived"`, so that Phase 03 can distinguish infrastructure failures from genuine survivors.
+10. THE Reporter SHALL record the actual outcome status in the `status` field for `timeout` and `error` mutants (i.e. the string `"timeout"` or `"error"`), not `"survived"`, so that consumers can distinguish infrastructure failures from genuine survivors.
 
 ---
 
@@ -163,13 +174,15 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
    - `--timeout <seconds>`: per-mutant execution timeout as an integer; default is `30`.
    - `--output <path>`: output path for `report.json`; default is `report.json` in the current working directory.
    - `--module <name>`: explicit Module_Name override; default is automatic derivation.
+   - `--attempts <n>`: maximum generation attempts per surviving mutant; default is `3`.
    - `--help`: standard argparse help text describing all arguments.
-3. THE CLI SHALL print one progress line per mutant to stdout in the format: `[{n}/{N}] Testing mutant {mutant_id} ... {outcome}` where `outcome` is `killed` or `survived` (or `timeout` or `error` for those statuses).
-4. WHEN all mutants have been tested, THE CLI SHALL print a summary to stdout containing: total mutant count, killed count, survived count, mutation score (`score_before` as a percentage), and the path of the written report file.
+3. THE CLI SHALL print one progress line per mutant to stdout in the format: `[{n}/{N}] Testing mutant {mutant_id} ... {outcome}` where `outcome` is `killed` for `killed_by_existing`, `killed (by stake)` for `killed_by_stake`, `survived (possibly equivalent)` for `possibly_equivalent`, or the status string for `timeout` and `error`.
+4. WHEN all mutants have been tested, THE CLI SHALL print a summary to stdout containing: total mutant count, killed count, survived count, mutation score (`score_before` and `score_after` as percentages), and the path of the written report file.
 5. THE CLI SHALL exit with code `0` when execution completes successfully, even if some mutants survive.
 6. THE CLI SHALL exit with code `1` when the Baseline_Run fails or a fatal error prevents execution (e.g. the target file does not exist, unreadable, or is not a valid Python file).
 7. THE CLI SHALL be registered as an entry point in `pyproject.toml` as `stake = "stake.cli:main"`.
 8. THE CLI SHALL use Python's standard library `argparse` module and SHALL NOT use any third-party CLI framework.
+9. WHEN `STAKE_MOCK=1` is set in the environment, THE CLI SHALL pass `mock=True` to all `generate_test()` calls, enabling API-free testing.
 
 ---
 
@@ -223,6 +236,11 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 17. THE test suite SHALL include a unit test verifying that WHEN `function_name` is `"<module>"`, `function_source` equals `original_source`.
 18. THE test suite SHALL include a unit test verifying that `Mutant_Result.existing_tests` contains the text of the test file used in the run.
 19. THE test suite SHALL include a unit test verifying that the fields populated on `Mutant_Result` are sufficient to call `generate_test()` in mock mode without raising any exception.
+20. THE test suite SHALL include a unit test verifying that `generate_test()` is called with `mock=True` when `STAKE_MOCK=1` is set, and that the result is passed to `verify()`.
+21. THE test suite SHALL include a unit test verifying that WHEN `verify()` accepts a candidate, the mutant status becomes `killed_by_stake` and `new_test` is populated.
+22. THE test suite SHALL include a unit test verifying that WHEN all `Max_Generation_Attempts` are exhausted, the mutant status becomes `possibly_equivalent` and `rejected_candidates` contains all attempted pairs.
+23. THE test suite SHALL include a unit test verifying that `GeneratorError` is handled gracefully and counts as a failed attempt.
+24. THE test suite SHALL include an integration test running the full pipeline in mock mode on the `calc.py` fixture, asserting that `report.json` contains both `score_before` and `score_after`.
 
 ---
 
@@ -232,8 +250,8 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 
 #### Acceptance Criteria
 
-1. THE test suite SHALL include a Hypothesis property-based test asserting that for any list of `Mutant_Result` objects with arbitrary `status` values drawn from `{"killed_by_existing", "survived", "timeout", "error"}`, the `score_before` value in the resulting report is always in the closed interval `[0.0, 1.0]`.
-2. THE test suite SHALL include a Hypothesis property-based test asserting that WHEN an empty list of `Mutant_Result` objects is provided, the report contains `score_before = 0.0` and `mutants = []`.
+1. THE test suite SHALL include a Hypothesis property-based test asserting that for any list of `Mutant_Result` objects with arbitrary `status` values drawn from `{"killed_by_existing", "killed_by_stake", "survived", "timeout", "error", "possibly_equivalent"}`, the `score_before` and `score_after` values in the resulting report are always in the closed interval `[0.0, 1.0]`.
+2. THE test suite SHALL include a Hypothesis property-based test asserting that WHEN an empty list of `Mutant_Result` objects is provided, the report contains `score_before = 0.0`, `score_after = 0.0`, and `mutants = []`.
 3. THE test suite SHALL include a Hypothesis property-based test asserting that for any list of `Mutant_Result` objects, `json.loads(report_json_string)` succeeds without raising an exception (valid JSON property).
 4. THE test suite SHALL include a Hypothesis property-based test asserting that for any list of `Mutant_Result` objects, the `id` values in the report's `mutants` array are unique.
 
@@ -241,7 +259,7 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 
 ### Requirement 13: Verifier Compatibility Regression
 
-**User Story:** As a contributor, I want a regression test confirming that the Module_Name the Runner derives matches the expectation of the Verifier's internal `_run_pytest`, so that Phase 03 integration does not introduce silent import mismatches.
+**User Story:** As a contributor, I want a regression test confirming that the Module_Name the Runner derives matches the expectation of the Verifier's internal `_run_pytest`, so that integration does not introduce silent import mismatches.
 
 #### Acceptance Criteria
 
@@ -252,7 +270,7 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 
 ### Requirement 14: Generator Integration Surface
 
-**User Story:** As Phase 03, I want the Runner's `MutantResult` to carry all the data `generate_test()` needs, so that the Generator can be called without additional file reads.
+**User Story:** As the generation loop within Phase 02, I want the Runner's `MutantResult` to carry all the data `generate_test()` needs, so that the Generator can be called without additional file reads.
 
 #### Acceptance Criteria
 
@@ -266,7 +284,7 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 
 4. THE `Mutant_Result` fields `module_name`, `function_source`, `existing_tests`, `original` (from `MutantRecord.original`), `mutated` (from `MutantRecord.mutated`), and `line_number` (from `MutantRecord.line_number`) SHALL map directly to the positional arguments of `generate_test()` with no transformation.
 
-5. THE Runner SHALL NOT call `generate_test()` in Phase 02. It SHALL only populate the `Mutant_Result` fields so Phase 03 can call it.
+5. THE Runner SHALL call `generate_test()` for each `survived` mutant as part of the generation loop defined in Requirement 16.
 
 ---
 
@@ -285,3 +303,19 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 4. THE `STAKE_MOCK=1` environment variable (or `mock=True` parameter) SHALL enable Mock_Mode in `generate_test()`, which returns a deliberately weak test that the Verifier will reject. This mode SHALL be used in all tests that call Generator-related code so that tests run without a live API key.
 
 5. THE Runner's test suite SHALL NOT require `GEMINI_API_KEY` to be set. All tests that touch Generator-related data paths SHALL operate in Mock_Mode or use test doubles.
+
+---
+
+### Requirement 16: Generator and Verifier Invocation
+
+**User Story:** As a developer, I want Stake to automatically generate and verify tests for surviving mutants, so that the mutation score improves without manual effort.
+
+#### Acceptance Criteria
+
+1. FOR EACH mutant with status `survived` after the existing-test run, THE Runner SHALL call `generate_test(module_name, function_name, function_source, existing_tests, original, mutated, line_number)` using fields from `MutantRecord` and `MutantResult`.
+2. THE Runner SHALL pass the return value of `generate_test()` to `verify(original_source, mutant_source, test_code, module_name, target_function)` using `MutantRecord.function_name` as `target_function`.
+3. WHEN `verify()` returns `accepted=True`, THE Runner SHALL stop attempting generation for that mutant and assign status `killed_by_stake`.
+4. WHEN `verify()` returns `accepted=False`, THE Runner SHALL record `(test_code, result.reason)` in `rejected_candidates` and try again up to `Max_Generation_Attempts` total.
+5. WHEN `mock=True` or `STAKE_MOCK=1`, THE Runner SHALL pass `mock=True` to `generate_test()`. All automated tests MUST use mock mode.
+6. THE Runner SHALL NOT call `generate_test()` or `verify()` when the target module's existing tests do not form a valid baseline (i.e., after a `BaselineFailureError`).
+7. THE `Max_Generation_Attempts` per mutant SHALL default to 3 and SHALL be configurable via the `--attempts` CLI option or `max_attempts` parameter to `run_mutants`.

@@ -2,9 +2,9 @@
 
 ## Overview
 
-Build the mutation runner, reporter, and CLI on top of Phase 01's mutant generator.
+Build the complete mutation testing pipeline — mutation runner, generation loop, reporter, and CLI — on top of Phase 01's mutant generator. The implementation covers all five pipeline phases: baseline validation, existing-test classification, LLM test generation, verification, and report writing with both `score_before` and `score_after`.
 The implementation progresses bottom-up: data models first, then helpers, then the
-execution loop, then the reporter, then the CLI, then tests.
+execution loop, then the generation loop, then the reporter, then the CLI, then tests.
 No existing files (`stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`,
 `tests/test_mutator.py`, `tests/test_verifier.py`) are touched.
 
@@ -16,14 +16,15 @@ No existing files (`stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`,
   - _Requirements: [Req 15.1]_
 
 - [ ] 2. Define the `MutantResult` dataclass in `stake/runner.py`
-  - Create `stake/runner.py` with the `MutantResult` dataclass containing all 11
+  - Create `stake/runner.py` with the `MutantResult` dataclass containing all 13
     fields: `record`, `status`, `duration_seconds`, `original_source`,
     `mutant_source`, `module_name`, `target_path`, `project_root`,
-    `function_source`, `existing_tests`
+    `function_source`, `existing_tests`, `new_test`, `rejected_candidates`
   - Add the `BaselineFailureError` exception class with a `message` attribute
   - Use `from __future__ import annotations` and `@dataclass` from `dataclasses`
   - Import `MutantRecord` from `stake.mutator`
-  - _Requirements: [Req 6.1], [Req 6.2], [Req 6.3], [Req 6.4], [Req 14.1]_
+  - `new_test` defaults to `None`; `rejected_candidates` defaults to `field(default_factory=list)`
+  - _Requirements: [Req 6.1], [Req 6.2], [Req 6.3], [Req 6.4], [Req 14.1], [Req 4.8], [Req 4.9]_
 
 - [ ] 3. Implement `_derive_module_name` in `stake/runner.py`
   - Accept `(target_path: Path, project_root: Path) -> tuple[str, bool]`
@@ -101,55 +102,74 @@ No existing files (`stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`,
   - _Requirements: [Req 2.1], [Req 2.2], [Req 2.3], [Req 2.5]_
 
 - [ ] 12. Implement the public `run_mutants()` API in `stake/runner.py`
-  - Signature: `run_mutants(mutants, target_path, project_root, test_dir="tests/", timeout=30, module_name=None) -> list[MutantResult]`
+  - Signature: `run_mutants(mutants, target_path, project_root, test_dir="tests/", timeout=30, module_name=None, max_attempts=3, mock=None) -> list[MutantResult]`
   - Read `original_source = target_path.read_text(encoding="utf-8")`
   - If `module_name` is `None`, call `_derive_module_name` and emit a stderr warning when the flag is `True`
+  - Resolve `mock = os.environ.get("STAKE_MOCK") == "1"` when `mock is None`
   - Call `_read_test_files(project_root / test_dir)`
   - Call `_run_baseline`; let `BaselineFailureError` propagate
   - For each `MutantRecord` measure wall-clock time with `time.monotonic()`, call `_run_one_mutant`, call `_extract_function_source`, and build the `MutantResult`
+  - If `status == "survived"`, call `_run_generation_loop(result, max_attempts, mock)`
   - Print one progress line per mutant to stdout: `[{n}/{N}] Testing mutant {record.mutant_id} ... {outcome_word}`
-    where `outcome_word` is `killed` for `killed_by_existing`, otherwise the status string
+    where `outcome_word` is `killed` for `killed_by_existing`, `killed (by stake)` for `killed_by_stake`, `survived (possibly equivalent)` for `possibly_equivalent`, otherwise the status string
   - Return the full `list[MutantResult]` — `target_path` and `project_root` stored as `.resolve()` on each result
   - Never modify any file in the original `project_root`
-  - _Requirements: [Req 1.1], [Req 2.2], [Req 5.4], [Req 5.5], [Req 6.1], [Req 6.2], [Req 6.3], [Req 6.4], [Req 8.3]_
+  - _Requirements: [Req 1.1], [Req 2.2], [Req 5.4], [Req 5.5], [Req 6.1], [Req 6.2], [Req 6.3], [Req 6.4], [Req 8.3], [Req 16.5], [Req 16.7]_
 
-- [ ] 13. Checkpoint — verify runner module
+- [ ] 13. Implement `_run_generation_loop` in `stake/runner.py`
+  - Import `generate_test` from `stake.generator` and `verify` from `stake.verifier`; also import `GeneratorError` from `stake.generator`
+  - Accept `(result: MutantResult, max_attempts: int, mock: bool) -> None` (mutates `result` in place)
+  - Loop up to `max_attempts` times:
+    - Call `generate_test(module_name, function_name, function_source, existing_tests, original, mutated, line_number, mock=mock)` using fields from `result.record` and `result`
+    - Catch `GeneratorError`: append `{"test": "", "reason": str(exc)}` to `result.rejected_candidates` and `continue`
+    - Call `verify(original_source, mutant_source, test_code, module_name, target_function)` using `result.record.function_name` as `target_function`
+    - If `verify_result.accepted`: set `result.status = "killed_by_stake"`, set `result.new_test = test_code`, return immediately
+    - Else: append `{"test": test_code, "reason": verify_result.reason}` to `result.rejected_candidates`
+  - After exhausting all attempts: set `result.status = "possibly_equivalent"`
+  - Only called for mutants with `status == "survived"`
+  - _Requirements: [Req 4.8], [Req 4.9], [Req 4.10], [Req 4.11], [Req 16.1], [Req 16.2], [Req 16.3], [Req 16.4], [Req 16.5], [Req 16.6]_
+
+- [ ] 14. Checkpoint — verify runner module
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 14. Implement `write_report()` in `stake/reporter.py`
+- [ ] 15. Implement `write_report()` in `stake/reporter.py`
   - Create `stake/reporter.py`
   - Signature: `write_report(results, target_path, project_root, output_path) -> None`
   - Compute `killed = sum(1 for r in results if r.status == "killed_by_existing")`
+  - Compute `killed_by_stake = sum(1 for r in results if r.status == "killed_by_stake")`
   - Compute `score_before = round(killed / len(results), 2) if results else 0.0`
+  - Compute `score_after = round((killed + killed_by_stake) / len(results), 2) if results else 0.0`
   - Build `target_rel = str(target_path.resolve().relative_to(project_root.resolve()))`
   - Build the mutants list with fields in this exact order: `id`, `function`, `line`,
-    `operator`, `original`, `mutated`, `status`, `new_test` (`null`), `rejected_candidates` (`[]`)
+    `operator`, `original`, `mutated`, `status`, `new_test`, `rejected_candidates`
+  - Set `new_test` from `r.new_test` (may be `None`) and `rejected_candidates` from `r.rejected_candidates` (may be `[]`)
   - Serialise with `json.dumps(report, indent=2)`
   - Write atomically: `tmp = output_path.with_suffix(".tmp")` → `tmp.write_text(payload)` → `os.replace(tmp, output_path)`
   - _Requirements: [Req 7.1], [Req 7.2], [Req 7.3], [Req 7.4], [Req 7.5], [Req 7.6], [Req 7.7], [Req 7.8], [Req 7.9], [Req 7.10]_
 
-- [ ] 15. Implement `stake/cli.py` with `main()` and `_discover_targets()`
+- [ ] 16. Implement `stake/cli.py` with `main()` and `_discover_targets()`
   - Create `stake/cli.py` using only `argparse` (no third-party CLI frameworks)
   - Define `main()` as the `stake hunt` entry point
-  - Register `hunt` subparser with positional `target` and optional `--root`, `--tests`, `--timeout`, `--output`, `--module`
+  - Register `hunt` subparser with positional `target` and optional `--root`, `--tests`, `--timeout`, `--output`, `--module`, `--attempts`
   - Implement `_discover_targets(directory)` with the exclusion patterns:
     `EXCLUDE_DIRS = {".git", ".kiro", "__pycache__", ".pytest_cache", ".venv", "venv", "env", ".stake_cache"}`
     and `EXCLUDE_INFRA = {"mutator.py", "verifier.py", "__init__.py"}`; skip `test_*.py` / `*_test.py` names
   - In `main()`: validate target exists; resolve project root; call `generate_mutants`; call `run_mutants`
-    (passing `module_name=args.module`); call `write_report`; print summary and exit with the correct code
+    (passing `module_name=args.module`, `max_attempts=args.attempts`, `mock` from env); call `write_report`; print summary and exit with the correct code
+  - Summary includes both `score_before` and `score_after` as percentages
   - Catch `BaselineFailureError` → print to stderr, exit 1
   - Catch `FileNotFoundError`, `PermissionError`, `SyntaxError` on target → print to stderr, exit 1
   - Exit 0 on success even when mutants survive
   - Do not print environment variable values, API keys, or file contents at any verbosity level
-  - _Requirements: [Req 8.1], [Req 8.2], [Req 8.3], [Req 8.4], [Req 8.5], [Req 8.6], [Req 8.7], [Req 8.8], [Req 3.3], [Req 10.1], [Req 10.2], [Req 10.3]_
+  - _Requirements: [Req 8.1], [Req 8.2], [Req 8.3], [Req 8.4], [Req 8.5], [Req 8.6], [Req 8.7], [Req 8.8], [Req 8.9], [Req 3.3], [Req 10.1], [Req 10.2], [Req 10.3]_
 
-- [ ] 16. Register the CLI entry point in `pyproject.toml`
+- [ ] 17. Register the CLI entry point in `pyproject.toml`
   - Add `[project.scripts]` section: `stake = "stake.cli:main"`
   - Confirm `[project.optional-dependencies] test` already lists `pytest` and `hypothesis`; add `hypothesis` if missing
   - Confirm `requires-python = ">=3.10"` is unchanged
   - _Requirements: [Req 8.7], [Req 9.2], [Req 9.3], [Req 9.4]_
 
-- [ ] 17. Create test fixture files
+- [ ] 18. Create test fixture files
   - Create `tests/fixtures/__init__.py` (empty, so the fixtures directory is a package)
   - Create `tests/fixtures/calc.py` with exactly:
     ```python
@@ -171,89 +191,103 @@ No existing files (`stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`,
     (checks middle, below-lo, above-hi)
   - _Requirements: [Req 11.13], [Req 11.14]_
 
-- [ ] 18. Write unit tests in `tests/test_runner.py`
-  - [ ] 18.1 `TestBaselineRun` — baseline passes → runner proceeds; baseline fails → `BaselineFailureError` raised, no mutant run
+- [ ] 19. Write unit tests in `tests/test_runner.py`
+  - [ ] 19.1 `TestBaselineRun` — baseline passes → runner proceeds; baseline fails → `BaselineFailureError` raised, no mutant run
     - Patch `subprocess.run`; stub JUnit XML with fixture helper
     - _Requirements: [Req 11.1], [Req 11.2]_
-  - [ ] 18.2 `TestMutantStatusClassification` — one test for each status: `killed_by_existing`, `survived`, `timeout`, `error`
+  - [ ] 19.2 `TestMutantStatusClassification` — one test for each status: `killed_by_existing`, `survived`, `timeout`, `error`
     - `killed`: XML has `failures > 0`; `survived`: all pass; `timeout`: `subprocess.TimeoutExpired`; `error`: no XML produced
     - _Requirements: [Req 11.3], [Req 11.4], [Req 11.5], [Req 11.6]_
-  - [ ] 18.3 `TestMutantIsolation` — original file content unchanged after full `run_mutants` call; all temp dirs removed on success and on exception
+  - [ ] 19.3 `TestMutantIsolation` — original file content unchanged after full `run_mutants` call; all temp dirs removed on success and on exception
     - Use real filesystem with a small temp project (no subprocess patching needed)
     - _Requirements: [Req 11.7], [Req 11.8], [Req 11.9]_
-  - [ ] 18.4 `TestModuleNameDerivation` — standalone `calc.py` at root; nested `src/pkg/utils.py` with `src`-layout; explicit `--module` override; ambiguous (no `__init__.py`) emits warning
+  - [ ] 19.4 `TestModuleNameDerivation` — standalone `calc.py` at root; nested `src/pkg/utils.py` with `src`-layout; explicit `--module` override; ambiguous (no `__init__.py`) emits warning
     - _Requirements: [Req 11.10]_
-  - [ ] 18.5 `TestSubprocessEnv` — env contains exactly `PATH`, `PYTHONDONTWRITEBYTECODE`, `PYTHONPATH`; no key matching `KEY`, `SECRET`, `TOKEN`, or `PASSWORD`; `PYTHONPATH` equals temp root, not project root
+  - [ ] 19.5 `TestSubprocessEnv` — env contains exactly `PATH`, `PYTHONDONTWRITEBYTECODE`, `PYTHONPATH`; no key matching `KEY`, `SECRET`, `TOKEN`, or `PASSWORD`; `PYTHONPATH` equals temp root, not project root
     - Inspect the dict returned by `_make_env`
     - _Requirements: [Req 11.11], [Req 11.12]_
-  - [ ] 18.6 `TestFunctionSourceExtraction` — normal function body extracted correctly; `function_name == "<module>"` returns full source; unknown function name returns full source
+  - [ ] 19.6 `TestFunctionSourceExtraction` — normal function body extracted correctly; `function_name == "<module>"` returns full source; unknown function name returns full source
     - _Requirements: [Req 11.16], [Req 11.17]_
-  - [ ] 18.7 `TestExistingTests` — `existing_tests` field on `MutantResult` contains the text of the test file
+  - [ ] 19.7 `TestExistingTests` — `existing_tests` field on `MutantResult` contains the text of the test file
     - _Requirements: [Req 11.18]_
-  - [ ] 18.8 `TestGeneratorIntegrationSurface` — all fields needed by `generate_test()` are present and non-empty on a `MutantResult`; calling `generate_test()` with `STAKE_MOCK=1` does not raise
-    - Set `os.environ["STAKE_MOCK"] = "1"` for this test; import `generate_test` from `stake.generator` only when it exists
+  - [ ] 19.8 `TestGeneratorIntegrationSurface` — all fields needed by `generate_test()` are present and non-empty on a `MutantResult`; calling `generate_test()` with `STAKE_MOCK=1` does not raise
+    - Set `os.environ["STAKE_MOCK"] = "1"` for this test
     - _Requirements: [Req 11.19]_
-  - [ ] 18.9 `TestClassificationProperties` — property test: for any `(tests ≥ 1, failures, errors)` triple `_parse_junit_xml` returns exactly one of the four status strings and never maps non-kill outcomes to `killed_by_existing`
+  - [ ] 19.9 `TestClassificationProperties` — property test: for any `(tests ≥ 1, failures, errors)` triple `_parse_junit_xml` returns exactly one of the four status strings and never maps non-kill outcomes to `killed_by_existing`
     - Use `hypothesis.given(integers(min_value=1, max_value=100), integers(0, 10), integers(0, 10))`
     - Write a fake XML file in a temp dir so `_parse_junit_xml` can be called directly
     - Annotate: `# Feature: runner-cli, Property 4`
     - _Requirements: [Req 12.1], [Req 4.5]_
+  - [ ] 19.10 `TestGenerationLoop` — verify accepted: `status == "killed_by_stake"` and `new_test` populated; mock mode passes `mock=True` to `generate_test()`
+    - Patch `stake.runner.generate_test` and `stake.runner.verify`; set `STAKE_MOCK=1`
+    - _Requirements: [Req 11.20], [Req 11.21]_
+  - [ ] 19.11 `TestGenerationLoopExhausted` — all `max_attempts` rejected: `status == "possibly_equivalent"`, `rejected_candidates` contains all attempted pairs
+    - Patch `verify` to always return `accepted=False`
+    - _Requirements: [Req 11.22]_
+  - [ ] 19.12 `TestGeneratorError` — `GeneratorError` counts as a failed attempt; recorded in `rejected_candidates` with empty `test` field; does not abort the run
+    - Patch `generate_test` to raise `GeneratorError` on first call, succeed on second
+    - _Requirements: [Req 11.23]_
+  - [ ] 19.13 `TestMockMode` — `STAKE_MOCK=1` causes `generate_test` to be called with `mock=True`
+    - _Requirements: [Req 11.20], [Req 16.5]_
 
-- [ ] 19. Write unit tests in `tests/test_reporter.py`
-  - [ ] 19.1 `TestReporterUnit` — field order matches contract; `new_test` is `null`; `rejected_candidates` is `[]`; atomic write (no `.tmp` file left behind)
+- [ ] 20. Write unit tests in `tests/test_reporter.py`
+  - [ ] 20.1 `TestReporterUnit` — field order matches contract; `new_test` is populated or `null`; `rejected_candidates` matches; atomic write (no `.tmp` file left behind)
     - _Requirements: [Req 7.2], [Req 7.4], [Req 7.7]_
-  - [ ] 19.2 `TestScoreBefore` — `score_before = 0.0` for empty list; `1.0` when all killed; `0.5` for half; value always in `[0.0, 1.0]`
+  - [ ] 20.2 `TestScoreBefore` — `score_before = 0.0` for empty list; `1.0` when all killed; `0.5` for half; value always in `[0.0, 1.0]`
     - _Requirements: [Req 7.5]_
-  - [ ] 19.3 `TestReporterProperties` — three Hypothesis property-based tests:
-    - `test_score_before_in_range`: `score_before ∈ [0.0, 1.0]` for any status list — annotate `# Feature: runner-cli, Property 5` — _Requirements: [Req 12.1]_
+  - [ ] 20.3 `TestScoreAfter` — `score_after = 0.0` for empty list; `score_after >= score_before`; includes `killed_by_stake` count; value always in `[0.0, 1.0]`
+    - _Requirements: [Req 7.5]_
+  - [ ] 20.4 `TestReporterProperties` — three Hypothesis property-based tests:
+    - `test_scores_in_range`: `score_before` and `score_after` ∈ `[0.0, 1.0]` for any status list — annotate `# Feature: runner-cli, Property 5` — _Requirements: [Req 12.1]_
     - `test_report_is_valid_json`: `json.loads` succeeds for any result list — annotate `# Feature: runner-cli, Property 6` — _Requirements: [Req 12.3]_
     - `test_report_ids_are_unique`: all `id` values in report are unique for any result list — annotate `# Feature: runner-cli, Property 7` — _Requirements: [Req 12.4]_
-    - Use `hypothesis.given` with `min_examples=100`; build `MutantResult` stubs via `hypothesis.strategies.builds`
+    - Use `hypothesis.given` with `min_examples=100`; build `MutantResult` stubs via `hypothesis.strategies.builds`; include all six status values in the strategy
     - _Requirements: [Req 12.1], [Req 12.3], [Req 12.4]_
-  - [ ] 19.4 `TestEmptyList` — `score_before = 0.0` and `mutants = []` for an empty result list
+  - [ ] 20.5 `TestEmptyList` — `score_before = 0.0`, `score_after = 0.0`, and `mutants = []` for an empty result list
     - _Requirements: [Req 12.2]_
 
-- [ ] 20. Write unit and integration tests in `tests/test_cli.py`
-  - [ ] 20.1 `TestCLIParsing` — argparse: missing target → non-zero exit; default values for `--timeout`, `--tests`, `--output`
+- [ ] 21. Write unit and integration tests in `tests/test_cli.py`
+  - [ ] 21.1 `TestCLIParsing` — argparse: missing target → non-zero exit; default values for `--timeout`, `--tests`, `--output`, `--attempts`
     - _Requirements: [Req 8.1], [Req 8.2]_
-  - [ ] 20.2 `TestCLIExitCodes` — nonexistent target file → exit 1; baseline failure → exit 1; successful run → exit 0
+  - [ ] 21.2 `TestCLIExitCodes` — nonexistent target file → exit 1; baseline failure → exit 1; successful run → exit 0
     - Patch `run_mutants` and `generate_mutants` as needed
     - _Requirements: [Req 8.5], [Req 8.6]_
-  - [ ] 20.3 `TestCLISummaryOutput` — stdout contains total, killed, survived, score percentage, and report path after a successful run
+  - [ ] 21.3 `TestCLISummaryOutput` — stdout contains total, killed, survived, `score_before` percentage, `score_after` percentage, and report path after a successful run
     - _Requirements: [Req 8.4]_
-  - [ ] 20.4 `TestCLIProgressLines` — progress lines match `[{n}/{N}] Testing mutant {id} ... {outcome}`
+  - [ ] 21.4 `TestCLIProgressLines` — progress lines match `[{n}/{N}] Testing mutant {id} ... {outcome}`; `killed_by_stake` → `killed (by stake)`; `possibly_equivalent` → `survived (possibly equivalent)`
     - _Requirements: [Req 8.3]_
-  - [ ] 20.5 `TestDiscoverTargets` — `_discover_targets` excludes test files, `__pycache__`, `.git`, `.kiro`, venvs, egg-info, and infra files (`mutator.py`, `verifier.py`, `__init__.py`)
+  - [ ] 21.5 `TestDiscoverTargets` — `_discover_targets` excludes test files, `__pycache__`, `.git`, `.kiro`, venvs, egg-info, and infra files (`mutator.py`, `verifier.py`, `__init__.py`)
     - _Requirements: [Req 10.1], [Req 10.3]_
-  - [ ] 20.6 Integration test `test_cli_end_to_end` — invoke `main()` via `subprocess.run` on `tests/fixtures/calc.py` using `tests/fixtures/` as the test dir; assert `report.json` is valid JSON with correct `score_before` and status values
+  - [ ] 21.6 Integration test `test_cli_end_to_end` — invoke `main()` via `subprocess.run` on `tests/fixtures/calc.py` using `tests/fixtures/` as the test dir with `STAKE_MOCK=1`; assert `report.json` is valid JSON with correct `score_before`, `score_after`, and status values
     - _Requirements: [Req 11.14]_
 
-- [ ] 21. Write integration test `test_generate_run_report` in `tests/test_runner.py`
-  - Call `generate_mutants("tests/fixtures/calc.py")` → `run_mutants(...)` → `write_report(...)` without any mocking
-  - Assert: report is valid JSON; `score_before ∈ [0.0, 1.0]`; every mutant has a status from the allowed set; original `calc.py` unchanged; all temp dirs cleaned up
-  - _Requirements: [Req 11.13]_
+- [ ] 22. Write integration test `test_generate_run_report` in `tests/test_runner.py`
+  - Call `generate_mutants("tests/fixtures/calc.py")` → `run_mutants(...)` with `mock=True` → `write_report(...)` without any subprocess mocking
+  - Assert: report is valid JSON; `score_before ∈ [0.0, 1.0]`; `score_after ∈ [0.0, 1.0]`; every mutant has a status from the allowed set; original `calc.py` unchanged; all temp dirs cleaned up
+  - _Requirements: [Req 11.13], [Req 11.24]_
 
-- [ ] 22. Write verifier compatibility regression tests in `tests/test_runner.py`
+- [ ] 23. Write verifier compatibility regression tests in `tests/test_runner.py`
   - `TestVerifierCompatibility` with two layout cases:
     - Standalone: derive module name for `calc.py` at a temp root → pass to `verifier._run_pytest` with `CALC_SOURCE` and a trivial test → assert status is `"passed"` (not `"no_tests"` or `"error"`)
     - Package: create `tmp/mypkg/__init__.py` + `tmp/mypkg/utils.py` → derive module name → same assertion
   - _Requirements: [Req 13.1], [Req 13.2]_
 
-- [ ] 23. Write regression test in `tests/test_runner.py` asserting existing suites still pass
+- [ ] 24. Write regression test in `tests/test_runner.py` asserting existing suites still pass
   - Run `pytest tests/test_mutator.py tests/test_verifier.py` via `subprocess.run` and assert exit code 0
   - _Requirements: [Req 11.15]_
 
-- [ ] 24. Final checkpoint — full suite green, CLI smoke test
+- [ ] 25. Final checkpoint — full suite green, CLI smoke test
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes
 
-- All test-related sub-tasks (18.x, 19.x, 20.x) are mandatory; none are marked optional per the task ordering constraints.
+- All test-related sub-tasks (19.x, 20.x, 21.x) are mandatory; none are marked optional per the task ordering constraints.
 - Every component task references the specific requirements clause(s) it satisfies.
-- `stake/generator.py` does not exist in Phase 02; test 18.8 must guard its import.
+- `stake/generator.py` is a required import in `stake/runner.py` (task 13). It exists from Phase 01.
 - Never modify `stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`, or any existing test file.
 - The `.env` entry already exists in `.gitignore`; task 1 only adds `.stake_cache/`.
-- Subprocess environments must contain exactly three keys; this is verified in both a unit test (18.5) and enforced by `_make_env` (task 6).
+- Subprocess environments must contain exactly three keys; this is verified in both a unit test (19.5) and enforced by `_make_env` (task 6).
+- All generation loop tests must use `STAKE_MOCK=1` or `mock=True` to avoid requiring a live Gemini API key.
 
 ## Task Dependency Graph
 
@@ -269,12 +303,13 @@ No existing files (`stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`,
     { "id": 6, "tasks": ["13"] },
     { "id": 7, "tasks": ["14"] },
     { "id": 8, "tasks": ["15"] },
-    { "id": 9, "tasks": ["16", "17"] },
-    { "id": 10, "tasks": ["18.1", "18.2", "18.3", "18.4", "18.5", "18.6", "18.7", "18.8", "18.9"] },
-    { "id": 11, "tasks": ["19.1", "19.2", "19.3", "19.4"] },
+    { "id": 9, "tasks": ["16"] },
+    { "id": 10, "tasks": ["17", "18"] },
+    { "id": 11, "tasks": ["19.1", "19.2", "19.3", "19.4", "19.5", "19.6", "19.7", "19.8", "19.9", "19.10", "19.11", "19.12", "19.13"] },
     { "id": 12, "tasks": ["20.1", "20.2", "20.3", "20.4", "20.5"] },
-    { "id": 13, "tasks": ["21", "22", "23", "20.6"] },
-    { "id": 14, "tasks": ["24"] }
+    { "id": 13, "tasks": ["21.1", "21.2", "21.3", "21.4", "21.5"] },
+    { "id": 14, "tasks": ["22", "23", "24", "21.6"] },
+    { "id": 15, "tasks": ["25"] }
   ]
 }
 ```
