@@ -10,7 +10,7 @@ No existing files (`stake/mutator.py`, `stake/verifier.py`, `stake/__init__.py`,
 
 ## Tasks
 
-- [ ] 1. Update `.gitignore` with cache and secrets entries
+- [-] 1. Update `.gitignore` with cache and secrets entries
   - Append `.stake_cache/` to `.gitignore` if not already present
   - Confirm `.env` is already present (it is); do not duplicate it
   - _Requirements: [Req 15.1]_
