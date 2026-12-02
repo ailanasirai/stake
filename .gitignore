@@ -224,3 +224,11 @@ __marimo__/
 
 # Stake
 .stake_cache/
+
+# Private files - never upload
+Stake_Kiroween_2026_Team_Plan.pdf
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
