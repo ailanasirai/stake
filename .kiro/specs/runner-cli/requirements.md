@@ -319,3 +319,32 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 5. WHEN `mock=True` or `STAKE_MOCK=1`, THE Runner SHALL pass `mock=True` to `generate_test()`. All automated tests MUST use mock mode.
 6. THE Runner SHALL NOT call `generate_test()` or `verify()` when the target module's existing tests do not form a valid baseline (i.e., after a `BaselineFailureError`).
 7. THE `Max_Generation_Attempts` per mutant SHALL default to 3 and SHALL be configurable via the `--attempts` CLI option or `max_attempts` parameter to `run_mutants`.
+
+---
+
+### Requirement 17: Function-Level Mutation Filtering
+
+**User Story:** As a developer, I want to restrict mutation testing to one named function, so that I can iterate on a single function without running mutants for the rest of the module.
+
+#### Acceptance Criteria
+
+1. THE CLI SHALL accept an optional argument `--function <name>` on `stake hunt`, with a default of `None`.
+2. THE `generate_mutants` function SHALL accept an optional third parameter `function_name`, with a default of `None`, in addition to the existing parameters `source_path` and `is_test_file`.
+3. WHEN `function_name` is `None`, THE `generate_mutants` function SHALL return the same mutants as before the parameter was introduced.
+4. WHEN `function_name` is supplied, THE Mutator SHALL locate the function by AST analysis, matching both regular and async function definitions at any nesting depth.
+5. WHEN `function_name` is supplied, THE Mutator SHALL return only mutants whose line number lies within the line range of the selected function.
+6. WHEN `function_name` is supplied, THE Mutator SHALL skip the path search, the whole-tree copy, the unparse step, and the compile validation for candidates located outside the selected function's line range.
+7. WHEN `function_name` is supplied, THE Mutator SHALL count candidates located outside the selected function's line range so that the mutant IDs of the remaining mutants equal the IDs produced by a full run, subject to the note below.
+8. WHEN `function_name` is supplied, THE Mutator SHALL produce line numbers, columns, operators, and `ast_path` values identical to those produced by a full run for the same mutants.
+9. WHEN `function_name` is supplied, THE Mutator SHALL set `mutated_source` to the complete mutated module source.
+10. IF no function definition matches `function_name`, THEN THE Mutator SHALL raise a `ValueError` whose message states that the function was not found.
+11. IF several function definitions match `function_name` at the shallowest nesting depth, THEN THE Mutator SHALL raise a `ValueError` whose message states that the name is ambiguous.
+12. WHEN a nested function shares its name with an outer function, THE Mutator SHALL resolve the name to the outermost definition.
+13. WHEN the selected function exists and has no eligible mutations, THE `generate_mutants` function SHALL return an empty list and SHALL NOT raise an error.
+14. IF the Mutator raises a `ValueError` for a missing or ambiguous function, THEN THE CLI SHALL print a message describing the problem to stderr, SHALL NOT write a report, and SHALL exit with code `1`.
+15. WHEN the selected function has no eligible mutations, THE CLI SHALL print a note to stderr, SHALL write a report whose `mutants` list is empty, and SHALL exit with code `0`.
+16. WHEN `--function` is supplied, THE Reporter SHALL compute `score_before` and `score_after` from the selected function's mutants only.
+17. WHEN `--function` is supplied, THE Reporter SHALL write `report.json` with the same structure and field order defined in Requirement 7.
+18. WHEN `--function` is supplied, THE CLI SHALL pass only the selected function's mutants to the Runner, so that mutants of unrelated functions are never executed and never reach the Generator.
+
+**Note (known limitation):** Mutant IDs match a full run exactly, except when a mutant located before the selected function would have been dropped by compile validation in the full run. In that case the index suffix of the IDs for the selected function shifts. Line numbers, columns, operators, and `ast_path` values are identical to the full run in all cases.

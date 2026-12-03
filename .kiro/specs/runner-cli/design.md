@@ -986,3 +986,64 @@ test = ["pytest", "hypothesis"]
 .stake_cache/
 .env
 ```
+
+---
+
+## Function-Level Mutation Filtering
+
+Covers Requirement 17. The `--function <name>` option restricts mutation to one function without changing the Runner, Generator, Verifier or Reporter.
+
+### Interfaces
+
+```python
+def generate_mutants(source_path, is_test_file=None, function_name=None) -> list[MutantRecord]: ...
+
+class ASTWalker:
+    def __init__(self, source, tree, is_test_file, line_range=None): ...
+
+def _find_function_range(tree, function_name, source_path) -> tuple[int, int]:
+    """Return (lineno, end_lineno) of the selected function."""
+```
+
+### Function resolution
+
+`_find_function_range` walks the AST and records `(depth, node)` for every `FunctionDef` or `AsyncFunctionDef` whose name equals `function_name`. It keeps only the shallowest depth and then:
+
+- raises `ValueError` ("not found") when there are no matches;
+- raises `ValueError` ("ambiguous") when more than one match shares that depth;
+- otherwise returns `(node.lineno, node.end_lineno)`.
+
+A closure with the same name as an outer function therefore resolves to the outer function.
+
+### Filtering in `ASTWalker._emit`
+
+The range check runs after the no-op filter and before `_build_path`. When a line range is set and the candidate's line is outside it, `_emit` adds a skip key to `seen`, increments a `_skipped` counter and returns. The index used in `mutant_id` is `len(records) + _skipped`, so IDs equal those of a full run.
+
+Skipped candidates avoid the expensive steps: the path search (a full-tree DFS per mutant), the whole-tree deepcopy, the unparse and the compile check.
+
+### Alternatives considered
+
+| Option | Outcome |
+|---|---|
+| Generate every mutant, then filter by line | Rejected. Builds and compiles every unrelated mutant. |
+| Skip out-of-range operators entirely | Rejected. The ID index restarts, so IDs differ from a full run. This was tried first and failed the ID-stability check. |
+| Restrict the tree walk to the function subtree | Rejected. Loses full-module context needed for `ast_path` and `mutated_source`. |
+
+### Known limitation
+
+A mutant located before the selected function that a full run would drop at compile validation is still counted here. In that rare case the index suffix of the selected function's IDs differs from the full run. Line, column, operator and `ast_path` are unaffected.
+
+### Data flow
+
+```
+cli.main(--function NAME)
+  → generate_mutants(target, function_name=args.function)
+      → only the selected function's mutants (mutated_source = full module)
+  → run_mutants → write_report   (unchanged; never see other functions' mutants)
+```
+
+On `ValueError` the CLI prints to stderr, writes no report and exits 1. When the function has no eligible mutations, it prints a note to stderr, writes a report with `mutants: []` and exits 0.
+
+### Testing
+
+`tests/test_function_filter.py` holds 22 tests covering resolution, ID stability, empty results and CLI behaviour. One test spies on `ASTWalker._build_source` over a 120-function module and asserts it is called exactly once per selected mutant.

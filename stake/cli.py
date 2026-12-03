@@ -44,6 +44,8 @@ def _build_parser() -> argparse.ArgumentParser:
     hunt.add_argument("--output",   default="report.json", help="Output path.")
     hunt.add_argument("--module",   default=None,          help="Explicit module name.")
     hunt.add_argument("--attempts", type=int, default=3,   help="Max generation attempts.")
+    hunt.add_argument("--function", default=None,
+                      help="Only mutate this function (regular or async). Default: whole file.")
     return parser
 
 
@@ -92,7 +94,10 @@ def main() -> None:
             test_path = project_root / test_dir
             if output_path.resolve() == test_path:
                 raise ValueError("output must not overwrite a test file")
-        mutants = generate_mutants(target_path)
+        mutants = generate_mutants(target_path, function_name=args.function)
+        if args.function and not mutants:
+            print(f"Note: function '{args.function}' exists but has no eligible mutations.",
+                  file=sys.stderr)
         results = run_mutants(
             mutants,
             target_path  = target_path,

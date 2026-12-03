@@ -168,10 +168,13 @@ _logger = logging.getLogger(__name__)
 class ASTWalker:
     """Walks an AST depth-first left-to-right and collects MutantRecords."""
 
-    def __init__(self, source: str, tree: ast.AST, is_test_file: bool) -> None:
+    def __init__(self, source: str, tree: ast.AST, is_test_file: bool,
+                 line_range: tuple[int, int] | None = None) -> None:
         self.source = source
         self.original_tree = tree
         self.is_test_file = is_test_file
+        self.line_range = line_range
+        self._skipped = 0  # out-of-range candidates counted only to keep IDs stable
         self.scope_stack: list[str] = []
         self.seen: set[tuple] = set()
         self.records: list[MutantRecord] = []
@@ -236,6 +239,17 @@ class ASTWalker:
         if orig_str == mutated_str:
             return
 
+        # Outside the requested function: count the candidate so later mutant IDs match
+        # a full run, but skip the expensive path search, tree copy, unparse and compile.
+        if self.line_range is not None:
+            node_line = getattr(original_node, "lineno", 0)
+            if not (self.line_range[0] <= node_line <= self.line_range[1]):
+                skip_key = (op_name, node_line, getattr(original_node, "col_offset", 0), mutated_str)
+                if skip_key not in self.seen:
+                    self.seen.add(skip_key)
+                    self._skipped += 1
+                return
+
         # Build the structural path to the original node in the original tree
         path = _build_path(self.original_tree, original_node)
         if path is None:
@@ -259,7 +273,7 @@ class ASTWalker:
             return
         self.seen.add(dedup_key)
 
-        index = len(self.records)
+        index = len(self.records) + self._skipped
         lineno = getattr(original_node, "lineno", 0)
         col    = getattr(original_node, "col_offset", 0)
 
@@ -374,9 +388,56 @@ class ASTWalker:
         self._emit(OP_CONDITION_NEGATION, node, mutated)
 
 
+def _find_function_range(
+    tree: ast.AST, function_name: str, source_path: Path,
+) -> tuple[int, int]:
+    """Return (first_line, last_line) of the function named *function_name*.
+
+    Regular and async functions are found at any nesting depth. When the name
+    matches several definitions, the shallowest depth wins, so a closure that
+    shares a name with its enclosing function resolves to the outer one.
+
+    Raises ValueError when no definition matches, or when several definitions
+    match at the shallowest depth (for example two top-level functions, or the
+    same method name in two classes).
+    """
+    matches: list[tuple[int, ast.FunctionDef | ast.AsyncFunctionDef]] = []
+
+    def _walk(node: ast.AST, depth: int) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if child.name == function_name:
+                    matches.append((depth, child))
+                _walk(child, depth + 1)
+            else:
+                _walk(child, depth)
+
+    _walk(tree, 0)
+
+    if not matches:
+        raise ValueError(
+            f"Function {function_name!r} not found in {source_path.name}. "
+            "Check the spelling and ensure the function is defined in this module."
+        )
+
+    min_depth = min(d for d, _ in matches)
+    top_level = [node for d, node in matches if d == min_depth]
+
+    if len(top_level) > 1:
+        raise ValueError(
+            f"Function name {function_name!r} is ambiguous -- "
+            f"found {len(top_level)} definitions at the same scope in "
+            f"{source_path.name}. Use a unique function name or refactor."
+        )
+
+    node = top_level[0]
+    return (node.lineno, node.end_lineno)
+
+
 def generate_mutants(
     source_path: Path | str,
     is_test_file: bool | None = None,
+    function_name: str | None = None,
 ) -> list[MutantRecord]:
     """Parse *source_path* and return a deterministic list of single-fault MutantRecords.
 
@@ -387,9 +448,14 @@ def generate_mutants(
     is_test_file:
         When None (default), inferred from the filename pattern (test_*.py / *_test.py).
         When explicitly provided, overrides automatic inference.
+    function_name:
+        When provided, only nodes inside the named function are mutated.
+        Line numbers, mutant IDs and AST paths are unchanged from a full run.
+        Raises ValueError when the function is missing or ambiguous.
 
     Raises
     ------
+    ValueError         — function_name not found or ambiguous
     FileNotFoundError  — path does not exist
     PermissionError    — file is not readable
     SyntaxError        — file contains a Python syntax error or is not compilable
@@ -405,5 +471,9 @@ def generate_mutants(
     if is_test_file is None:
         is_test_file = _is_test_file(source_path)
 
-    walker = ASTWalker(source_text, tree, is_test_file)
+    line_range = None
+    if function_name is not None:
+        line_range = _find_function_range(tree, function_name, source_path)
+
+    walker = ASTWalker(source_text, tree, is_test_file, line_range=line_range)
     return walker.walk()

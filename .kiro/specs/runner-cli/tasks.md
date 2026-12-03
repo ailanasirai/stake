@@ -283,6 +283,26 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
   - Installed CLI and mock-mode execution pass. Full-suite acceptance is pending the protected Verifier fixes; it must not be marked complete.
   - Ensure all tests pass, ask the user if questions arise.
 
+- [x] 26. Function-level mutation filtering (`--function`)
+  - [x] 26.1 Add function filtering to the mutator in `stake/mutator.py`
+    - Add `function_name` (default `None`) to `generate_mutants`, a `line_range` option to `ASTWalker`, and `_find_function_range`
+    - Out-of-range candidates are counted but not built, so mutant IDs match a full run
+    - _Requirements: [Req 17.2], [Req 17.3], [Req 17.4], [Req 17.5], [Req 17.6], [Req 17.7], [Req 17.8], [Req 17.9], [Req 17.10], [Req 17.11], [Req 17.12], [Req 17.13]_
+  - [x] 26.2 Add the `--function NAME` argument to `stake hunt` in `stake/cli.py`
+    - Pass the value to `generate_mutants`
+    - Print a stderr note when the function has no eligible mutations
+    - _Requirements: [Req 17.1], [Req 17.14], [Req 17.15], [Req 17.16], [Req 17.17], [Req 17.18]_
+  - [x] 26.3 Add `tests/test_function_filter.py` (22 tests)
+    - Cover parsing, restriction to one function, exclusion of unrelated and module-level mutants, missing function, no-mutation function, duplicate and same-method-in-two-classes ambiguity, async, nested, unchanged behaviour when omitted, and equality of records with a full run
+    - Cover a 120-function synthetic module with a `_build_source` spy, the Generator receiving only the selected function, scoped scores, and CLI end-to-end with `STAKE_MOCK=1`
+    - _Requirements: [Req 17.1], [Req 17.3], [Req 17.5], [Req 17.6], [Req 17.7], [Req 17.10], [Req 17.11], [Req 17.12], [Req 17.13], [Req 17.14], [Req 17.15], [Req 17.16], [Req 17.18]_
+  - [x] 26.4 Validate across Python versions
+    - 270 passed, 0 failed on each of 3.10, 3.11, 3.12, 3.13, 3.14 and 3.15 (248 existing + 22 new)
+    - No live Gemini calls
+    - _Requirements: [Req 17.1]-[Req 17.18]_
+  - [x] 26.5 Record Requirement 17 in `requirements.md` and the design section in `design.md`
+    - _Requirements: [Req 17.1]-[Req 17.18]_
+
 ## Notes
 
 - All test-related sub-tasks (19.x, 20.x, 21.x) are mandatory; none are marked optional per the task ordering constraints.
@@ -292,6 +312,7 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
 - The `.env` entry already exists in `.gitignore`; task 1 only adds `.stake_cache/`.
 - The subprocess allowlist deliberately extends the original three-variable design with Windows startup variables and disabled plugin autoload. It still excludes credentials and host pytest/Python path overrides.
 - All generation loop tests must use `STAKE_MOCK=1` or `mock=True` to avoid requiring a live Gemini API key.
+- Known limitation of `--function` (Requirement 17): mutant IDs equal a full run unless a mutant before the selected function would have been dropped by compile validation in the full run.
 
 ### Validation and integration limitations
 
@@ -336,7 +357,10 @@ The unchanged baseline initially passed 177 tests on Python 3.12. The final suit
     { "id": 12, "tasks": ["20.1", "20.2", "20.3", "20.4", "20.5"] },
     { "id": 13, "tasks": ["21.1", "21.2", "21.3", "21.4", "21.5"] },
     { "id": 14, "tasks": ["22", "23", "24", "21.6"] },
-    { "id": 15, "tasks": ["25"] }
+    { "id": 15, "tasks": ["25"] },
+    { "id": 16, "tasks": ["26.1"] },
+    { "id": 17, "tasks": ["26.2"] },
+    { "id": 18, "tasks": ["26.3", "26.4", "26.5"] }
   ]
 }
 ```
