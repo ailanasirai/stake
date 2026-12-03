@@ -1,0 +1,100 @@
+{
+  "target": "calc.py",
+  "score_before": 0.62,
+  "score_after": 0.81,
+  "mutants": [
+    {
+      "id": "m1",
+      "function": "is_adult",
+      "line": 12,
+      "operator": "comparison_flip",
+      "original": ">=",
+      "mutated": ">",
+      "status": "killed_by_stake",
+      "new_test": "from calc import is_adult\n\ndef test_is_adult_boundary():\n    assert is_adult(18) is True",
+      "rejected_candidates": [
+        {
+          "reason": "passed on the buggy version"
+        },
+        {
+          "reason": "failed on the original code"
+        }
+      ]
+    },
+    {
+      "id": "m2",
+      "function": "is_adult",
+      "line": 12,
+      "operator": "numeric_tweak",
+      "original": "18",
+      "mutated": "19",
+      "status": "killed_by_stake",
+      "new_test": "from calc import is_adult\n\ndef test_is_adult_at_18():\n    assert is_adult(18)",
+      "rejected_candidates": []
+    },
+    {
+      "id": "m3",
+      "function": "total_price",
+      "line": 27,
+      "operator": "arithmetic_swap",
+      "original": "*",
+      "mutated": "+",
+      "status": "killed_by_existing"
+    },
+    {
+      "id": "m4",
+      "function": "total_price",
+      "line": 29,
+      "operator": "condition_negation",
+      "original": "if qty > 0",
+      "mutated": "if not qty > 0",
+      "status": "killed_by_existing"
+    },
+    {
+      "id": "m5",
+      "function": "apply_discount",
+      "line": 41,
+      "operator": "arithmetic_swap",
+      "original": "-",
+      "mutated": "+",
+      "status": "survived",
+      "rejected_candidates": [
+        {
+          "reason": "does not assert about the target function"
+        },
+        {
+          "reason": "flaky: not stable across repeated runs"
+        }
+      ]
+    },
+    {
+      "id": "m6",
+      "function": "clamp",
+      "line": 8,
+      "operator": "comparison_flip",
+      "original": "<",
+      "mutated": "<=",
+      "status": "possibly_equivalent"
+    },
+    {
+      "id": "m7",
+      "function": "clamp",
+      "line": 10,
+      "operator": "comparison_flip",
+      "original": ">",
+      "mutated": ">=",
+      "status": "killed_by_stake",
+      "new_test": "from calc import clamp\n\ndef test_clamp_upper_bound():\n    assert clamp(10, 0, 10) == 10",
+      "rejected_candidates": []
+    },
+    {
+      "id": "m8",
+      "function": "apply_discount",
+      "line": 43,
+      "operator": "numeric_tweak",
+      "original": "100",
+      "mutated": "101",
+      "status": "survived"
+    }
+  ]
+}
