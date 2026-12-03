@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 
 [project.optional-dependencies]
 test = ["pytest", "hypothesis"]
+mcp = ["mcp>=2.3,<3"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -13,4 +14,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["stake", "stake.*"]
+include = ["stake", "stake.*", "mcp_server", "mcp_server.*"]
+
+[tool.pytest.ini_options]
+# experiments/ holds vendored sample libraries with their own test suites.
+# Run each one on its own (see experiments/README.md); a bare `pytest` runs only Stake's tests.
+testpaths = ["tests"]

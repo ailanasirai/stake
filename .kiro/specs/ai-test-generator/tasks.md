@@ -1,11 +1,11 @@
 # AI Test Generator — Implementation Tasks
 
-**Status after reconciliation:** the Generator is implemented on
-`origin/main` (`stake/generator.py`) with offline tests
-(`tests/test_generator.py`). This task list now separates **completed
-existing work** (verified present on `origin/main`; passing status not
-re-verified here) from **pending work** (approved additions and remaining
-integration steps). Nothing pending is marked complete.
+**Status:** the Generator is implemented in `stake/generator.py` with
+offline tests in `tests/test_generator.py`. Section A records the existing
+work present on `origin/main`. Section B records the approved additions:
+B1 and B2 are implemented and verified offline on `feature/backend-ai`
+(not yet merged); B3 is pending. Section C records integration work owned
+by others or scheduled later. Nothing pending is marked complete.
 
 ---
 
@@ -22,69 +22,97 @@ integration steps). Nothing pending is marked complete.
 | A7 | Mock mode (env/param), no network, deliberately weak candidate rejected by the real Verifier | `_mock_response`; two mock tests |
 | A8 | Missing-key guard before any network call | `test_missing_key_raises` |
 | A9 | `.env` reading with `setdefault` precedence | `load_dotenv`; `test_env_file_is_read` |
-| A10 | Offline test suite (8 tests) | `tests/test_generator.py` |
+| A10 | Offline test suite (8 tests on `origin/main`) | `tests/test_generator.py` |
 
-These are recorded as done **by presence on `origin/main` with tests**;
-re-running the suite to confirm green is part of the fresh-clone test
-(C2), not of this reconciliation.
+These are recorded as done **by presence on `origin/main` with tests**.
+Re-running the suite from a clean clone is part of the fresh-clone test
+(C2).
 
 ---
 
-## B. Pending implementation work (approved, not started)
+## B. Approved implementation work
 
-### B1 — HTTP 429 rate-limit retry  **[APPROVED, PENDING]**
+### B1 — HTTP retry (429 and 5xx)  **[IMPLEMENTED, offline-verified]**
 
-**Depends on:** R-1 (retry count and backoff duration — documented
-technical decision required from Aila / Tech Expert before coding).
+Decision R-1 is recorded in design.md §Rate-limit retry.
 
-**Deliverables:**
-- Detect 429 in `_call_gemini` before the generic `HTTPError` handler.
-- Retry per the decided bounds; raise `GeneratorError` after the final
-  failed attempt.
-- The cache write still happens only after a successful, extracted
-  response.
-- Tests (offline, mocked `_call_gemini`):
-  - 429 then success → result returned, retry observed.
-  - 429 then 429 → `GeneratorError`.
-  - non-429 HTTPError → immediate `GeneratorError`, no retry.
-  - one test asserting the wait duration (mocked `time.sleep`).
+**Implemented behaviour:**
+- `_call_gemini` retries only on HTTP 429 and HTTP 500–599.
+- At most 3 retries after the initial request (4 requests in total).
+- Waits before retries 1, 2 and 3 are 1 s, 2 s and 4 s
+  (`RETRY_DELAYS = (1, 2, 4)`), through the module-level `_sleep`, which
+  tests replace so they never wait.
+- Other HTTP errors (for example 400, 401, 403, 404), `URLError` and
+  `TimeoutError` are not retried and raise `GeneratorError` immediately
+  with the existing messages. `HTTPError` is handled before `URLError`.
+- When the last retry fails, `GeneratorError("Gemini API error {code}")`
+  is raised.
+- The cache write still happens only after a successful, extracted and
+  validated response.
 
-**Done when:** `pytest tests/test_generator.py` includes and passes the
-retry tests, with the decided values recorded in design.md §Rate-limit
-retry.
+**Tests (offline; `urlopen` and `_sleep` mocked, in `tests/test_generator.py`):**
+- 429 then success, and 5xx (500, 503, 599) then success → result
+  returned after one retry.
+- Retries exhausted → `GeneratorError`, 4 requests, sleeps exactly
+  `[1, 2, 4]`.
+- 400, 401, 403, 404 and the range edges 428, 499, 600 → no retry.
+- `URLError` and `TimeoutError` → no retry.
+- First-attempt success → no sleep.
 
-### B2 — Test-function validation  **[APPROVED, PENDING]**
+**Done:** the retry tests pass in `tests/test_generator.py` (last recorded
+run: 36 passed), and the decided values are recorded in design.md
+§Rate-limit retry.
 
-**Depends on:** R-3 (textual `def test_` check vs `ast.parse` — record the
-choice when implementing; the requirement is only presence of a `def
-test_` function).
+### B2 — Test-function validation  **[IMPLEMENTED, offline-verified]**
 
-**Deliverables:**
-- After `extract_code`, before the cache write: verify at least one
-  function definition whose name starts with `test_`.
-- On failure: raise `GeneratorError`; cache nothing.
-- Tests (offline):
-  - Fence-less prose response → `GeneratorError`, no cache file written.
-  - Response with a valid `def test_` → returned and cached.
-  - Cache-hit path unchanged.
+Decision R-3 is recorded in design.md §Test-function validation.
 
-**Done when:** the validation tests pass; no response without a test
-function is ever cached or returned.
+**Implemented behaviour:**
+- `validate_test_code` uses `ast.parse`; there is no textual fallback.
+- Code that is not valid Python raises `GeneratorError`.
+- Valid code without a `def` or `async def` function whose name starts
+  with `test_` raises `GeneratorError`. A `def test_` inside a comment or
+  string does not count.
+- Validation runs after `extract_code` and before the cache write, so a
+  rejected response is never cached.
+- Cache hits are validated too: an invalid cached entry is ignored, the
+  code is regenerated, validated and written over the old entry. Valid
+  entries are returned unchanged. Mock mode is unchanged.
 
-### B3 — Smoke run on the three approved target functions  **[PENDING]**
+**Tests (offline, in `tests/test_generator.py`):**
+- Valid `def test_example():` and `async def test_...` → accepted.
+- No test function, or an unrelated function only → `GeneratorError`.
+- Invalid syntax containing `def test_example(` → `GeneratorError`.
+- `def test_` in a comment or a string → `GeneratorError`.
+- Response without a test function → `GeneratorError`, no cache file
+  written; fenced response with a test function → returned.
+- Invalid cached entry → regenerated and overwritten; if regeneration is
+  also invalid → `GeneratorError`.
 
-Run the real (non-mock) path, with a valid `GEMINI_API_KEY`, on the three
-approved weakly-tested targets: `safe_power` (simpleeval 1.0.8),
-`outer_product` (more-itertools 11.2.1), `asciify` (boltons 26.2.0) —
-all three explicitly approved by Aila in the team discussion; no further
-approval is required for this selection.
-Inputs assembled by hand per the Runner contract (FR-8.3):
-`existing_tests` = the audited relevant test files, `function_source`
-from the original module, `module_name` per library.
+**Done:** the validation tests pass (last recorded run: 36 passed); no
+response without a test function is cached or returned.
+
+### B3 — Smoke run on three target functions  **[PENDING]**
+
+Run the real (non-mock) path, with a valid `GEMINI_API_KEY`, on three
+weakly tested target functions from the sample libraries in
+`experiments/`. Inputs are assembled by hand per the Runner contract
+(FR-8.3): `existing_tests` = the relevant upstream test files,
+`function_source` from the original module, `module_name` per library.
+
+**Target selection (pending confirmation):**
+- `safe_power` (simpleeval 1.0.8) and `asciify` (boltons 26.2.0), from the
+  original selection.
+- The original more-itertools target, `outer_product` (11.2.1), produces
+  0 mutants with Stake's four operators and cannot change a mutation
+  score. `matmul` (more-itertools 11.2.1, `recipes.py`) is proposed as
+  its replacement and is **awaiting Aila's explicit confirmation**.
+
+**Blocked by:** the target confirmation above and an available API key.
+No real Gemini request has been made for B3.
 
 **Done when:** three candidates returned and cached; a re-run is a cache
-hit; mock-mode rejection demonstrated once. Requires B1/B2 first so a
-429 or a bad response cannot silently pass.
+hit; mock-mode rejection demonstrated once.
 
 ---
 
@@ -124,8 +152,9 @@ Calls `generate_test` via the same flat interface.
 
 ## Order of execution
 
-1. R-1 decision (Aila / Tech Expert) — blocking for B1.
-2. B2 (no blocking decision beyond R-3's implementation choice).
-3. B1 once R-1 is recorded.
-4. B3 after B1 + B2.
-5. C1 in parallel (Member 1); C2 after C1; C3 last.
+1. B1 and B2 — implemented and verified offline (R-1 and R-3 recorded).
+2. B3 — after the more-itertools target is confirmed and an API key is
+   available.
+3. C1 — in parallel (Member 1, independent of B3).
+4. C2 — after C1 (Member 2).
+5. C3 — last (Member 2).
