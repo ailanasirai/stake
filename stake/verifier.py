@@ -10,6 +10,7 @@ A candidate test is accepted only if ALL four rules hold:
 import ast
 import keyword
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 STABILITY_RUNS = 3
+
+# pytest writes the failure text as "assert 1 == 2" (plain assert statement),
+# "AssertionError: msg" (raised AssertionError) or "Failed: DID NOT RAISE ..."
+# (a pytest.raises block that saw no exception). Anything else, such as
+# "ValueError: assertion failed", is a crash and must NOT count as a kill.
+_ASSERTION_MESSAGE = re.compile(r"^\s*(assert\b|AssertionError\b|Failed: DID NOT RAISE\b)")
 DEFAULT_TIMEOUT = 20
 
 # Windows needs these for Python and pytest to start at all (for example the
@@ -140,8 +147,7 @@ def _run_pytest(module_name: str, module_source: str, test_code: str, timeout: i
         if failures:
             for case in suite.iter("testcase"):
                 for f in case.findall("failure"):
-                    blob = (f.get("type", "") + f.get("message", "")).lower()
-                    if "assert" not in blob:
+                    if not _ASSERTION_MESSAGE.match(f.get("message", "")):
                         return "error", "failed without an assertion"
             return "assertion_failed", "assertion failed"
         return "passed", "ok"
