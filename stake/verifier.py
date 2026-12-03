@@ -8,6 +8,7 @@ A candidate test is accepted only if ALL four rules hold:
 """
 
 import ast
+import keyword
 import os
 import subprocess
 import sys
@@ -19,11 +20,57 @@ from pathlib import Path
 STABILITY_RUNS = 3
 DEFAULT_TIMEOUT = 20
 
+# Windows needs these for Python and pytest to start at all (for example the
+# _overlapped import error, WinError 10106). They are not secrets. They are copied
+# only when present, so Linux and macOS behave exactly as before.
+_SYSTEM_ENV_KEYS = (
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "COMSPEC",
+    "PATHEXT",
+)
+
 
 @dataclass
 class VerifyResult:
     accepted: bool
     reason: str  # "ok" when accepted, otherwise why it was rejected
+
+
+def _make_env(tmp: str) -> dict:
+    """Stripped environment: no API keys or other secrets reach the test."""
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPATH": tmp,
+    }
+    for key in _SYSTEM_ENV_KEYS:
+        value = os.environ.get(key)
+        if value:
+            env[key] = value
+    return env
+
+
+def _valid_module_name(module_name: str) -> bool:
+    """Every dotted part must be a plain Python identifier (blocks '../x' tricks)."""
+    parts = module_name.split(".")
+    return all(p.isidentifier() and not keyword.iskeyword(p) for p in parts)
+
+
+def _write_module(root: Path, module_name: str, source: str) -> None:
+    """Write 'pkg.sub.mod' as pkg/__init__.py, pkg/sub/__init__.py, pkg/sub/mod.py."""
+    *packages, leaf = module_name.split(".")
+    folder = root
+    for pkg in packages:
+        folder = folder / pkg
+        folder.mkdir(exist_ok=True)
+        init = folder / "__init__.py"
+        if not init.exists():
+            init.write_text("", encoding="utf-8")
+    (folder / f"{leaf}.py").write_text(source, encoding="utf-8")
 
 
 def _asserts_about_target(test_code: str, target_function: str) -> bool:
@@ -61,16 +108,11 @@ def _run_pytest(module_name: str, module_source: str, test_code: str, timeout: i
     """
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        (tmp_path / f"{module_name}.py").write_text(module_source, encoding="utf-8")
+        _write_module(tmp_path, module_name, module_source)
         (tmp_path / "test_candidate.py").write_text(test_code, encoding="utf-8")
         report = tmp_path / "report.xml"
 
-        # Stripped environment: no API keys or other secrets reach the test.
-        env = {
-            "PATH": os.environ.get("PATH", ""),
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONPATH": tmp,
-        }
+        env = _make_env(tmp)
         cmd = [
             sys.executable, "-m", "pytest", "test_candidate.py",
             "-q", "-p", "no:cacheprovider", f"--junitxml={report}",
@@ -114,6 +156,10 @@ def verify(
     timeout: int = DEFAULT_TIMEOUT,
 ) -> VerifyResult:
     """Apply the four rules. Cheap checks run first."""
+    # Safety first: module_name becomes a file path inside the temp dir.
+    if not _valid_module_name(module_name):
+        return VerifyResult(False, f"invalid module name: {module_name!r}")
+
     # Rule 4 first: static, free, and filters junk before any subprocess runs.
     if not _asserts_about_target(test_code, target_function):
         return VerifyResult(False, "does not assert about the target function")
