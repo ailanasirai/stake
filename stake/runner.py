@@ -6,6 +6,7 @@ Only run Stake against trusted projects.
 from __future__ import annotations
 
 import ast
+import io
 import keyword
 import os
 import re
@@ -260,7 +261,9 @@ def _extract_function_source(
         tree = ast.parse(original_source)
     except SyntaxError:
         return original_source
-    lines = original_source.splitlines(keepends=True)
+    # AST line numbers count physical newlines, not Unicode separators inside
+    # string literals or docstrings (which str.splitlines would also split).
+    lines = io.StringIO(original_source).readlines()
     functions = [n for n in ast.walk(tree)
                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == function_name]
     if ast_path:

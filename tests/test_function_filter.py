@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import ast
+from dataclasses import asdict
 import os
 import subprocess
 import sys
@@ -179,10 +181,10 @@ class TestAsyncAndNested:
         filtered = generate_mutants(p, function_name="inner")
         assert filtered and {r.function_name for r in filtered} == {"inner"}
 
-    def test_outer_includes_nested_body(self, tmp_path):
+    def test_outer_excludes_nested_body(self, tmp_path):
         p = _write(tmp_path, NESTED)
         names = {r.function_name for r in generate_mutants(p, function_name="outer")}
-        assert names == {"outer", "inner"}
+        assert names == {"outer"}
 
 
 # ---------------------------------------------------------------------------
@@ -331,3 +333,129 @@ class TestPipeline:
         (tmp_path / "test_calc.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
         r = _hunt(target, tmp_path / "r.json", "--function", "process")
         assert r.returncode == 1 and "ambiguous" in r.stderr
+
+
+def _owner(tree, path):
+    """Independent structural owner lookup; source lines are not used."""
+    node, owner = tree, None
+    for field, index in path:
+        node = getattr(node, field)
+        if index is not None:
+            node = node[index]
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            owner = node
+    return owner
+
+
+class TestAdversarialSelection:
+    @pytest.mark.parametrize("source, name", [
+        ("@decorate(1 + 2)\ndef chosen(x=3 + 4) -> tag(5):\n    return x + 6\n", "chosen"),
+        ("async def chosen(x: tag(1)=2) -> tag(3):\n    async def inner(): return 4\n    return x+5\n", "chosen"),
+        ("def chosen(x):\n    def inner(y=1): return x+y+2\n    return inner(x+3)\n", "chosen"),
+        ("class C:\n    @decorate(1)\n    def chosen(self, x=2):\n        def inner(): return 3\n        return x+4\n", "chosen"),
+        ("def parent():\n    def chosen(x=1): return x+2\n    return chosen(3)\n", "chosen"),
+        ("def chosen():\n    class C:\n        value=1\n        def method(self): return 2\n    return 3\n", "chosen"),
+        ("def chosen(x):\n    def chosen(y): return y+1\n    return x+2\n", "chosen"),
+    ])
+    def test_exact_structural_subset_and_function_source(self, tmp_path, source, name):
+        from stake.runner import _extract_function_source
+        path = _write(tmp_path, source)
+        tree = ast.parse(source)
+        selected = mutator._find_function(tree, name, path)
+        full = generate_mutants(path)
+        expected = [r for r in full if _owner(tree, r.ast_path) is selected]
+        filtered = generate_mutants(path, function_name=name)
+        assert filtered == expected
+        assert filtered
+        assert all(_owner(tree, r.ast_path) is selected for r in filtered)
+        assert len({r.mutant_id for r in filtered}) == len(filtered)
+        lines = source.splitlines(keepends=True)
+        start = min([selected.lineno] + [d.lineno for d in selected.decorator_list])
+        expected_source = "".join(lines[start-1:selected.end_lineno])
+        for record in filtered:
+            assert record.function_name == name
+            assert _extract_function_source(source, name, record.ast_path) == expected_source
+            compile(record.mutated_source, "<mutant-check>", "exec")
+
+    @pytest.mark.parametrize("source", [
+        "def chosen(): return 1\ndef other():\n    def chosen(): return 2\n",
+        "class A:\n    def chosen(self): return 1\ndef other():\n    def chosen(): return 2\n",
+        "def first():\n    def chosen(): return 1\ndef other():\n    def wrapper():\n        def chosen(): return 2\n",
+    ])
+    def test_unrelated_duplicate_names_at_any_depth_are_ambiguous(self, tmp_path, source):
+        with pytest.raises(ValueError, match="ambiguous"):
+            generate_mutants(_write(tmp_path, source), function_name="chosen")
+
+    @pytest.mark.parametrize("name", ["", " ", "class", "f.x", "f()", "../f", 12])
+    def test_invalid_function_names(self, tmp_path, name):
+        with pytest.raises(ValueError, match="identifier"):
+            generate_mutants(_write(tmp_path, "def f(): return 1\n"), function_name=name)
+
+    def test_parent_with_only_nested_mutations_is_empty(self, tmp_path):
+        source = "def outer():\n    def inner(x): return x+1\n    return inner\n"
+        path = _write(tmp_path, source)
+        assert generate_mutants(path, function_name="outer") == []
+        assert len(generate_mutants(path, function_name="inner")) == 3
+
+    def test_function_source_ignores_unicode_line_separators(self, tmp_path):
+        from stake.runner import _extract_function_source
+        source = 'label = "a\u2028b\u0085c"\ndef chosen(x):\n    return x+1\n'
+        records = generate_mutants(_write(tmp_path, source), function_name="chosen")
+        assert records
+        for record in records:
+            extracted = _extract_function_source(source, "chosen", record.ast_path)
+            assert extracted == "def chosen(x):\n    return x+1\n"
+            assert isinstance(ast.parse(extracted).body[0], ast.FunctionDef)
+
+    def test_decorator_of_selected_function_on_shared_line_has_exact_paths(self, tmp_path):
+        source = "@decorate(1, 2)\ndef chosen(): return 3\n"
+        records = generate_mutants(_write(tmp_path, source), function_name="chosen")
+        assert len(records) == 6
+        assert len({tuple(r.ast_path) for r in records}) == 3
+        assert {r.line_number for r in records} == {1, 2}
+
+    def test_invalid_unrelated_candidate_id_tradeoff_is_explicit(self, tmp_path):
+        source = "match value:\n    case -0: pass\ndef chosen(x): return x+1\n"
+        path = _write(tmp_path, source)
+        full = [r for r in generate_mutants(path) if r.function_name == "chosen"]
+        filtered = generate_mutants(path, function_name="chosen")
+        assert len(filtered) == len(full) == 3
+        assert filtered == generate_mutants(path, function_name="chosen")
+        assert [r.mutant_id for r in filtered] != [r.mutant_id for r in full]
+        for left, right in zip(full, filtered):
+            left_data, right_data = asdict(left), asdict(right)
+            left_data.pop("mutant_id")
+            right_data.pop("mutant_id")
+            assert left_data == right_data
+
+    def test_large_module_only_constructs_selected_complete_sources(self, tmp_path):
+        source = "\n".join(f"def f{i}(x): return x + {i}\n" for i in range(500))
+        path = _write(tmp_path, source)
+        real_compile = compile
+        compiled = []
+        real_build = mutator.ASTWalker._build_source
+
+        def build(self, node_path, *args):
+            owner = _owner(self.original_tree, node_path)
+            assert owner.name == "f250"
+            return real_build(self, node_path, *args)
+
+        def checked_compile(text, filename, mode):
+            if filename == "<mutant>":
+                compiled.append(text)
+            return real_compile(text, filename, mode)
+
+        with patch.object(mutator.ASTWalker, "_build_source", build), \
+             patch.object(mutator, "compile", checked_compile, create=True):
+            records = generate_mutants(path, function_name="f250")
+        assert len(compiled) == len(records) == 3
+        assert all(len(ast.parse(text).body) == 500 for text in compiled)
+
+    @pytest.mark.parametrize("arguments", [("--function",), ("--function", ""), ("--function", "bad.name")])
+    def test_cli_invalid_name_never_writes_report(self, tmp_path, arguments):
+        target = _project(tmp_path)
+        output = tmp_path / "invalid-report.json"
+        result = _hunt(target, output, *arguments)
+        assert result.returncode in (1, 2)
+        assert "identifier" in result.stderr or "expected one argument" in result.stderr
+        assert not output.exists()
