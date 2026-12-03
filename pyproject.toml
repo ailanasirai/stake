@@ -3,9 +3,13 @@ name = "stake"
 version = "0.1.0"
 description = "A Python mutation testing tool"
 requires-python = ">=3.10"
+dependencies = ["pytest>=7"]
 
 [project.optional-dependencies]
 test = ["pytest", "hypothesis"]
+
+[project.scripts]
+stake = "stake.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -14,3 +18,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["stake", "stake.*"]
+
+[tool.pytest.ini_options]
+norecursedirs = [
+    ".git", ".hypothesis", ".kiro", ".pytest_cache", ".stake_cache",
+    ".venv", "venv", "env", "__pycache__", "*.egg-info",
+    "tests/fixtures",
+]
