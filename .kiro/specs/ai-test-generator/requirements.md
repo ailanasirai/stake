@@ -69,7 +69,7 @@ from the relevant `MutantRecord` fields (`original`, `mutated`,
 `STAKE_MOCK` environment variable (`"1"` enables it); `True`/`False`
 override it.
 
-### FR-2 — Output: one candidate test as a complete module  **[PARTLY IMPLEMENTED]**
+### FR-2 — Output: one candidate test as a complete module  **[IMPLEMENTED]**
 
 **FR-2.1** The Generator SHALL return candidate test code as a Python
 string: a complete module beginning with
@@ -78,15 +78,18 @@ string: a complete module beginning with
 **FR-2.2** The returned string SHALL be usable by the Verifier without the
 Generator's help (the Verifier writes it to a test file and runs it).
 
-**FR-2.3** **[APPROVED, PENDING]** The returned string SHALL contain at
+**FR-2.3** **[IMPLEMENTED]** The returned string SHALL contain at
 least one valid test function — a `def test_` function definition whose
 name starts with `test_`. If the generated output contains no `def test_`
 function, the Generator SHALL raise `GeneratorError` and SHALL NOT cache
-the response. *(Not implemented: current `extract_code` strips markdown
-fences but performs no test-function check.)*
+the response. *(Implemented with `ast.parse`: invalid Python and valid code
+without a `test_` function both raise `GeneratorError`; cached entries are
+validated too and regenerated if invalid.)*
 
-**FR-2.4** The Generator SHALL NOT execute, compile-check, or otherwise
-verify the candidate test. It returns text only (restated as FR-6).
+**FR-2.4** The Generator SHALL NOT execute or run the candidate test and
+SHALL NOT decide whether it is accepted. Its only check is the static
+`ast.parse` validation required by FR-2.3 (valid Python with at least one
+`test_` function); behavioural verification is the Verifier's job (FR-6).
 
 ### FR-3 — AI backend: Gemini REST  **[IMPLEMENTED]**
 
@@ -105,24 +108,28 @@ never appear in source code, cache files, or any log or error output.
 **FR-3.4** The request SHALL use a 60-second timeout; transport and HTTP
 errors raise `GeneratorError` with a short human-readable message.
 
-**FR-3.5** **[APPROVED, PENDING]** On an HTTP 429 (rate-limit) response,
+**FR-3.5** **[IMPLEMENTED]** On an HTTP 429 (rate-limit) response,
 the Generator SHALL retry the request after a bounded wait instead of
-failing immediately. *(Not implemented: any `HTTPError`, including 429,
-currently raises `GeneratorError` immediately.)*
+failing immediately. *(Implemented: also applies to HTTP 500-599. Other
+HTTP errors, `URLError` and `TimeoutError` are not retried.)*
 
-**UNRESOLVED R-1 (technical decision required):** the retry count and
-backoff duration for FR-3.5 are not established and are not invented here.
-A documented decision (Aila / Tech Expert) is required before
-implementation, e.g. "retry once after N seconds" with the value recorded
-in this spec.
+**RESOLVED R-1:** retry only HTTP 429 and 500-599, at most 3 retries after
+the initial request, with waits of 1 s, 2 s and 4 s. After the last retry
+fails, `GeneratorError` is raised. Recorded in design.md §Rate-limit retry.
 
 ### FR-4 — On-disk answer cache  **[IMPLEMENTED]**
 
 **FR-4.1** Every successful (non-mock) AI answer SHALL be cached on disk
 in extracted form before the candidate text is returned to the caller.
 
-**FR-4.2** Before calling the API, the Generator SHALL look up the cache
-and, on a hit, return the cached code without any network call.
+**FR-4.2** Before calling the API, the Generator SHALL look up the cache.
+If the entry is valid (readable JSON with a string `"code"` value that
+passes the FR-2.3 validation), it SHALL return the cached code without any
+network call. An invalid entry (malformed JSON, no `"code"` key, a
+non-string `"code"` value, or code that fails FR-2.3) SHALL NOT be returned:
+the Generator calls the API again and, if the new code is valid, overwrites
+the entry. If regeneration fails, `GeneratorError` is raised and the
+invalid entry is left unchanged.
 
 **FR-4.3** The cache directory SHALL be `.stake_cache/` (relative to the
 current working directory), one JSON file per cache key. The directory is
@@ -148,18 +155,18 @@ to what the original call returned (extraction runs before the cache write).
 **FR-4.8** Mock-mode responses SHALL bypass the cache (nothing is written
 or read for mock candidates).
 
-### FR-5 — Failure and error behaviour  **[PARTLY IMPLEMENTED]**
+### FR-5 — Failure and error behaviour  **[IMPLEMENTED]**
 
 **FR-5.1** On any API error, unreachable network, timeout, or unusable
 model response, the Generator SHALL raise `GeneratorError` with a short,
 human-readable message, never a raw stack trace. **[IMPLEMENTED]** for
 HTTP/transport errors and missing usable text.
 
-**FR-5.2** **[APPROVED, PENDING]** Rate-limit (429) responses follow FR-3.5
-retry behaviour; if the retry also fails, `GeneratorError` is raised.
+**FR-5.2** **[IMPLEMENTED]** HTTP 429 and 5xx responses follow FR-3.5
+retry behaviour; if all 3 retries fail, `GeneratorError` is raised.
 
 **FR-5.3** The Generator SHALL NOT silently return an empty or placeholder
-test from the real (non-mock) path. **[APPROVED, PENDING]** for the
+test from the real (non-mock) path. **[IMPLEMENTED]** for the
 no-test-function case (FR-2.3); missing usable text already raises
 `GeneratorError` **[IMPLEMENTED]**.
 
@@ -236,7 +243,7 @@ in error messages.
 
 **NFR-1** The Generator SHALL depend only on the Python standard library
 plus pytest for its tests. **[IMPLEMENTED]** (`urllib`, `hashlib`, `json`,
-`os`, `re`, `pathlib` only.)
+`os`, `re`, `pathlib`, `ast`, `time` only.)
 
 **NFR-2** A cache-hit call SHALL complete in well under one second.
 

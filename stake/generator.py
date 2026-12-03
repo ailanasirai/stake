@@ -13,7 +13,9 @@ Safety rules:
 import hashlib
 import json
 import os
+import ast
 import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -22,6 +24,11 @@ CACHE_DIR = Path(".stake_cache")
 DEFAULT_MODEL = "gemini-2.5-flash"  # override with GEMINI_MODEL if your key uses another
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 TIMEOUT = 60
+RETRY_DELAYS = (1, 2, 4)  # seconds before retry 1, 2, 3 (HTTP 429 and 5xx only)
+
+
+def _sleep(seconds: float) -> None:
+    time.sleep(seconds)
 
 
 class GeneratorError(Exception):
@@ -82,9 +89,42 @@ def extract_code(response_text: str) -> str:
     return code.strip() + "\n"
 
 
+def validate_test_code(code: str) -> None:
+    """Raise GeneratorError unless the code is valid Python defining a `test_*` function."""
+    msg = "Generated code has no test function (def test_...)"
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as e:
+        raise GeneratorError(f"Generated code is not valid Python: {e.msg}") from None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+            return
+    raise GeneratorError(msg)
+
 def _cache_path(key_text: str) -> Path:
     digest = hashlib.sha256(key_text.encode("utf-8")).hexdigest()
     return CACHE_DIR / f"{digest}.json"
+
+
+def _read_valid_cache(cache_file: Path) -> str | None:
+    """Return the cached code, or None if the entry is missing or invalid.
+
+    Invalid means: unreadable or malformed JSON, no "code" key, a non-string
+    "code" value, or code that fails validate_test_code.
+    """
+    if not cache_file.exists():
+        return None
+    try:
+        code = json.loads(cache_file.read_text(encoding="utf-8"))["code"]
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(code, str):
+        return None
+    try:
+        validate_test_code(code)
+    except GeneratorError:
+        return None
+    return code
 
 
 def _call_gemini(prompt: str, api_key: str, model: str) -> str:
@@ -95,13 +135,21 @@ def _call_gemini(prompt: str, api_key: str, model: str) -> str:
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        raise GeneratorError(f"Gemini API error {e.code}") from None
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise GeneratorError(f"Could not reach Gemini: {e}") from None
+    attempt = 0
+    while True:
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as e:
+            retryable = e.code == 429 or 500 <= e.code <= 599
+            if retryable and attempt < len(RETRY_DELAYS):
+                _sleep(RETRY_DELAYS[attempt])
+                attempt += 1
+                continue
+            raise GeneratorError(f"Gemini API error {e.code}") from None
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise GeneratorError(f"Could not reach Gemini: {e}") from None
     try:
         return data["candidates"][0]["content"]["parts"][0]["text"]
     except (KeyError, IndexError):
@@ -148,10 +196,13 @@ def generate_test(
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
 
     cache_file = _cache_path(model + "\n" + prompt)
-    if cache_file.exists():
-        return json.loads(cache_file.read_text(encoding="utf-8"))["code"]
+    cached = _read_valid_cache(cache_file)
+    if cached is not None:
+        return cached
+    # No entry, or an invalid one: generate fresh code; a valid result overwrites it.
 
     code = extract_code(_call_gemini(prompt, api_key, model))
+    validate_test_code(code)
     CACHE_DIR.mkdir(exist_ok=True)
     cache_file.write_text(json.dumps({"code": code}), encoding="utf-8")
     return code

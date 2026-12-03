@@ -6,8 +6,8 @@
 `origin/main`, with tests in `tests/test_generator.py`. Its entry point is
 `generate_test(...)` with the flat eight-argument interface (see
 requirements.md FR-1). This document describes the **actual**
-implementation architecture, plus the two **approved but pending** additions
-(HTTP-429 retry; `def test_` validation).
+implementation architecture, including the two approved additions now
+implemented: HTTP retry (HTTP 429 and 5xx) and `def test_` validation.
 
 ```
 Runner
@@ -26,13 +26,15 @@ generate_test(...)
   ├─    read GEMINI_MODEL (default "gemini-2.5-flash")
   │
   ├─ 4. cache_path = .stake_cache/<sha256(model + "\n" + prompt)>.json
-  │       └─ hit  → return cached {"code"} byte for byte
+  │       └─ hit  → return cached {"code"} byte for byte if it passes the same
+  │                 validation; otherwise ignore it and regenerate
   │
   ├─ 5. _call_gemini(prompt, api_key, model) → raw response text
-  │       [PENDING: on HTTP 429, bounded retry — see §Rate-limit retry]
+  │       [retries HTTP 429 / 5xx up to 3 times — see §Rate-limit retry]
   │
   ├─ 6. extract_code(raw) → code            (markdown fence stripping)
-  │       [PENDING: validate ≥1 `def test_` — see §Test-function validation]
+  │       [validated with ast: ≥1 `test_` function, else GeneratorError
+  │        — see §Test-function validation]
   │
   ├─ 7. mkdir .stake_cache; write {"code": code}
   │
@@ -48,7 +50,7 @@ returns exactly what the original call returned.
 stake/
   generator.py          # entire module (implemented)
 tests/
-  test_generator.py     # 8 offline tests (implemented)
+  test_generator.py     # offline generator tests (implemented)
 .stake_cache/           # created at runtime; gitignored; not committed
 ```
 
@@ -111,40 +113,54 @@ the mutation is described as a delta.
 
 | Condition | Result |
 |---|---|
-| `HTTPError` | `GeneratorError("Gemini API error {code}")` |
-| `URLError` / `TimeoutError` | `GeneratorError("Could not reach Gemini: {e}")` |
+| `HTTPError` 429 or 500–599 | Retried: at most 3 retries after the initial request, waiting 1 s, 2 s and 4 s (see §Rate-limit retry). If the last retry fails: `GeneratorError("Gemini API error {code}")` for the last status |
+| Any other `HTTPError` (e.g. 400, 401, 403, 404) | Not retried: `GeneratorError("Gemini API error {code}")` |
+| `URLError` / `TimeoutError` | Not retried: `GeneratorError("Could not reach Gemini: {e}")` |
 | Response missing `candidates[0].content.parts[0].text` | `GeneratorError("Gemini returned no usable text")` |
 | `GEMINI_API_KEY` unset (real path) | `GeneratorError("GEMINI_API_KEY is not set (put it in .env, never in the repo)")` — raised **before** any network call |
 
-## Rate-limit retry — APPROVED, PENDING
+## Rate-limit retry — IMPLEMENTED (decision R-1 recorded)
 
-**Required change (not yet implemented):** HTTP 429 responses currently
-fall into the generic `HTTPError` branch and raise immediately. The
-addition must detect 429 specifically (before the generic error handler)
-and retry the request after a bounded wait.
+**Decision (R-1):** `_call_gemini` retries the request on HTTP 429 and on
+HTTP 500-599 only. There is at most 1 initial request plus 3 retries.
+The waits before retries 1, 2 and 3 are 1 s, 2 s and 4 s (`RETRY_DELAYS =
+(1, 2, 4)`). Waiting goes through the module-level `_sleep(seconds)`, so
+tests replace it and never wait in real time.
 
-**Deliberately unspecified:** the retry count and the backoff duration.
-These values are **not invented here**; they require a documented technical
-decision (recorded as R-1 in requirements.md). Once decided, record the
-values in this section, e.g. "retry N times, waiting W seconds between
-attempts; after the final attempt raise
-`GeneratorError`". The retry loop wraps only `_call_gemini`; the cache
-write still happens only after a successful, extracted response.
+**Not retried:** any other `HTTPError` (for example 400, 401, 403, 404)
+and any `URLError` / `TimeoutError`. These raise `GeneratorError`
+immediately, with the same messages as before (`Gemini API error {code}`,
+`Could not reach Gemini: {e}`). `HTTPError` is handled before `URLError`
+because it is a subclass of it.
 
-## Test-function validation — APPROVED, PENDING
+**After the final retry fails:** `GeneratorError("Gemini API error
+{code}")` is raised for the last status. The retry loop wraps only the
+`urlopen` call inside `_call_gemini`; the cache write still happens only
+after a successful, extracted and validated response. The server's
+`Retry-After` header is not read.
 
-**Required change (not yet implemented):** `extract_code` currently strips
-an optional markdown fence and returns the text; it does not check that a
-test function exists. The addition: after extraction (and before the cache
-write), verify the code contains at least one function definition whose
-name starts with `test_` (a `def test_` definition). If none is present,
-raise `GeneratorError` and cache nothing — a response with no test
-function is not worth a cache entry.
+**Evidence:** offline tests in `tests/test_generator.py` mock `urlopen`
+and `_sleep` (429 then success, 5xx then success, exhaustion with sleeps
+exactly `[1, 2, 4]`, no retry for 428/499/600 and other 4xx, no retry for
+network errors, no sleep on first-try success). No real Gemini request was
+made to verify this.
 
-**Open detail (small):** whether validation is a textual `def test_` check
-or a full `ast.parse` syntax validation is an implementation choice to be
-recorded when built; the requirement (FR-2.3) is only the presence of a
-`def test_` function. A failure must never reach the cache.
+## Test-function validation — IMPLEMENTED (decision R-3 recorded)
+
+**Decision (R-3):** `validate_test_code(code)` uses `ast.parse` as the
+authoritative check; there is no textual fallback. It raises
+`GeneratorError` when the code is not valid Python (`Generated code is not
+valid Python: ...`) and when the code is valid but defines no `def` or
+`async def` whose name starts with `test_` (`Generated code has no test
+function (def test_...)`). A `def test_` inside a comment or string does
+not count.
+
+**Where it runs:** after `extract_code` and before the cache write, so a
+rejected response is never cached. It also runs on a cache hit: an entry
+that fails validation (for example one written before validation existed)
+is ignored, the code is regenerated, validated and the entry is
+overwritten. Valid entries are returned unchanged. Mock mode does not
+use the cache and is unchanged.
 
 ## Cache (implemented)
 
@@ -157,9 +173,14 @@ recorded when built; the requirement (FR-2.3) is only the presence of a
   the prompt text and therefore the key.
 - **Entry:** `{"code": "<extracted candidate text>"}` — code only; the raw
   response is not stored, the prompt is not stored, no metadata fields.
-- **Hit:** read the entry's `"code"` and return it verbatim; no network
-  call. Because extraction precedes the write, a hit is byte-for-byte
-  identical to the original return.
+- **Hit:** read the entry's `"code"`. If the entry is valid (readable JSON,
+  a string `"code"` value, and code that passes `validate_test_code`),
+  return it verbatim with no network call; because extraction precedes the
+  write, a valid hit is byte-for-byte identical to the original return. An
+  invalid entry (malformed JSON, no `"code"` key, a non-string `"code"`, or
+  code that fails validation) is ignored: the code is regenerated and, if
+  valid, overwrites the entry. If regeneration fails, `GeneratorError` is
+  raised and the invalid entry is left as it was.
 - **Mock path:** bypasses the cache entirely.
 
 ## Mock mode (implemented)
@@ -226,7 +247,9 @@ within the hunt pipeline of `generate_test` and `verify`:
 | `test_env_file_is_read` | `.env` supplies the key |
 
 (These tests exist on `origin/main`; their passing status is not re-verified
-by this document.)
+by this document. `tests/test_generator.py` also contains offline
+generator tests for HTTP retry (see §Rate-limit retry), test-function
+validation and cache-entry validation, which are not listed here.)
 
 ## Boundaries with other modules
 
@@ -241,6 +264,6 @@ by this document.)
 
 | ID | Topic | Status |
 |---|---|---|
-| R-1 | 429 retry count and backoff duration (required by FR-3.5) | Needs a documented decision before implementation |
+| R-1 | HTTP retry count and backoff (FR-3.5) | RESOLVED: 429 and 5xx, 3 retries, 1/2/4 s (see §Rate-limit retry) |
 | R-2 | Error-message tone (brief's playful style vs current plain messages) | Open, styling only |
-| R-3 | Validation depth for FR-2.3 (textual `def test_` check vs `ast.parse`) | To be recorded when implemented |
+| R-3 | Validation depth for FR-2.3 | RESOLVED: `ast.parse`, no textual fallback (see §Test-function validation) |
