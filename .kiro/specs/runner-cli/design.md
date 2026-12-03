@@ -991,59 +991,35 @@ test = ["pytest", "hypothesis"]
 
 ## Function-Level Mutation Filtering
 
-Covers Requirement 17. The `--function <name>` option restricts mutation to one function without changing the Runner, Generator, Verifier or Reporter.
+Covers Requirement 17. `--function NAME` selects one lexical function definition, including regular and async functions, methods, and nested definitions. The selected mutants still carry complete module source and original structural paths.
 
-### Interfaces
+### Interfaces and resolution
 
 ```python
 def generate_mutants(source_path, is_test_file=None, function_name=None) -> list[MutantRecord]: ...
 
 class ASTWalker:
-    def __init__(self, source, tree, is_test_file, line_range=None): ...
+    def __init__(self, source, tree, is_test_file, function_node=None): ...
 
-def _find_function_range(tree, function_name, source_path) -> tuple[int, int]:
-    """Return (lineno, end_lineno) of the selected function."""
+def _find_function(tree, function_name, source_path) -> ast.FunctionDef | ast.AsyncFunctionDef: ...
 ```
 
-### Function resolution
+`_find_function` validates a non-empty Python identifier and records matching definitions with their AST ancestors. A sole match is selected. A matching definition containing all other same-name matches is selected as the outer definition; unrelated matches are ambiguous regardless of their depths. Missing and ambiguous names raise `ValueError`. Qualified names are not introduced.
 
-`_find_function_range` walks the AST and records `(depth, node)` for every `FunctionDef` or `AsyncFunctionDef` whose name equals `function_name`. It keeps only the shallowest depth and then:
+### Structural ownership
 
-- raises `ValueError` ("not found") when there are no matches;
-- raises `ValueError` ("ambiguous") when more than one match shares that depth;
-- otherwise returns `(node.lineno, node.end_lineno)`.
+`ASTWalker` tracks the actual function-definition nodes alongside its existing function-name stack. A candidate belongs to the innermost definition on that stack. Filtering in `_emit` checks identity with the selected node instead of source line numbers. This includes that definition's decorators, defaults and annotations and excludes nested definitions, even when names repeat. Their metadata is attributed lexically, consistently with unfiltered generation; defaults and decorators may execute in an enclosing runtime scope.
 
-A closure with the same name as an outer function therefore resolves to the outer function.
+Line ranges are insufficient: they omit decorators preceding `def`, include nested functions, and cannot distinguish duplicate lexical definitions. Structural ownership preserves the exact full-run AST paths and function-source extraction for each selected record. Runner function-source slicing uses physical newline boundaries, avoiding incorrect slices when earlier strings contain Unicode line separators.
 
-### Filtering in `ASTWalker._emit`
+### Construction cost and IDs
 
-The range check runs after the no-op filter and before `_build_path`. When a line range is set and the candidate's line is outside it, `_emit` adds a skip key to `seen`, increments a `_skipped` counter and returns. The index used in `mutant_id` is `len(records) + _skipped`, so IDs equal those of a full run.
+Unrelated candidates are counted after no-op filtering but never reach structural path search or `_build_source`. Their complete mutated modules are never copied, unparsed or compiled. Existing local operator-node transformations and rendering remain necessary for candidate counting and deduplication; this is not a zero-cost traversal of unrelated code.
 
-Skipped candidates avoid the expensive steps: the path search (a full-tree DFS per mutant), the whole-tree deepcopy, the unparse and the compile check.
+The ID suffix is `len(records) + skipped_candidates`, preserving ordinary-case full-run equality. An earlier unrelated candidate that would fail full-run compile validation is still counted in filtered mode. Consequently suffixes may differ, although all other fields match by `(operator, ast_path, mutated)`, and filtered IDs remain deterministic and unique. Universal legacy accepted-index equality cannot be guaranteed without compiling unrelated candidates, caching a prior full run, or breaking unfiltered ID compatibility. No such breaking change is made.
 
-### Alternatives considered
+### CLI and tests
 
-| Option | Outcome |
-|---|---|
-| Generate every mutant, then filter by line | Rejected. Builds and compiles every unrelated mutant. |
-| Skip out-of-range operators entirely | Rejected. The ID index restarts, so IDs differ from a full run. This was tried first and failed the ID-stability check. |
-| Restrict the tree walk to the function subtree | Rejected. Loses full-module context needed for `ast_path` and `mutated_source`. |
+The CLI passes only selected mutants to the existing Runner and Reporter. Missing, invalid and ambiguous names exit 1 without writing a report. A valid baseline with an existing but mutation-free function produces an empty report, an explanatory stderr note, and exit 0. Scores and report structure are unchanged and use selected mutants only.
 
-### Known limitation
-
-A mutant located before the selected function that a full run would drop at compile validation is still counted here. In that rare case the index suffix of the selected function's IDs differs from the full run. Line, column, operator and `ast_path` are unaffected.
-
-### Data flow
-
-```
-cli.main(--function NAME)
-  → generate_mutants(target, function_name=args.function)
-      → only the selected function's mutants (mutated_source = full module)
-  → run_mutants → write_report   (unchanged; never see other functions' mutants)
-```
-
-On `ValueError` the CLI prints to stderr, writes no report and exits 1. When the function has no eligible mutations, it prints a note to stderr, writes a report with `mutants: []` and exits 0.
-
-### Testing
-
-`tests/test_function_filter.py` holds 22 tests covering resolution, ID stability, empty results and CLI behaviour. One test spies on `ASTWalker._build_source` over a 120-function module and asserts it is called exactly once per selected mutant.
+Tests compare complete records against full-run structural subsets, including decorated, async, nested, closure and method cases. They cover duplicates at different depths, invalid names, empty parent selections, Unicode source extraction, and the documented ID-rank exception. A 500-function synthetic module spies on complete-source construction and compilation and checks that only the selected function's three mutants are built. Unfiltered behavior is also checked against main during the audit.

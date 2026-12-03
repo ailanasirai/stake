@@ -283,25 +283,34 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
   - Installed CLI and mock-mode execution pass. Full-suite acceptance is pending the protected Verifier fixes; it must not be marked complete.
   - Ensure all tests pass, ask the user if questions arise.
 
-- [x] 26. Function-level mutation filtering (`--function`)
+- [ ] 26. Function-level mutation filtering (`--function`)
+  - Selection corrections are implemented; final pre-merge sign-off remains blocked by the independently reproduced Verifier false-positive described below. The green regression suite does not cover that separate defect.
   - [x] 26.1 Add function filtering to the mutator in `stake/mutator.py`
-    - Add `function_name` (default `None`) to `generate_mutants`, a `line_range` option to `ASTWalker`, and `_find_function_range`
-    - Out-of-range candidates are counted but not built, so mutant IDs match a full run
+    - Add `function_name` (default `None`) to `generate_mutants`, a structural `function_node` selection in `ASTWalker`, and `_find_function`
+    - Only candidates owned by the exact selected function are built; unrelated candidates are counted, preserving ordinary-case full-run IDs with the documented compile-drop exception
     - _Requirements: [Req 17.2], [Req 17.3], [Req 17.4], [Req 17.5], [Req 17.6], [Req 17.7], [Req 17.8], [Req 17.9], [Req 17.10], [Req 17.11], [Req 17.12], [Req 17.13]_
   - [x] 26.2 Add the `--function NAME` argument to `stake hunt` in `stake/cli.py`
     - Pass the value to `generate_mutants`
     - Print a stderr note when the function has no eligible mutations
     - _Requirements: [Req 17.1], [Req 17.14], [Req 17.15], [Req 17.16], [Req 17.17], [Req 17.18]_
-  - [x] 26.3 Add `tests/test_function_filter.py` (22 tests)
+  - [x] 26.3 Maintain `tests/test_function_filter.py` with original and adversarial regressions
     - Cover parsing, restriction to one function, exclusion of unrelated and module-level mutants, missing function, no-mutation function, duplicate and same-method-in-two-classes ambiguity, async, nested, unchanged behaviour when omitted, and equality of records with a full run
-    - Cover a 120-function synthetic module with a `_build_source` spy, the Generator receiving only the selected function, scoped scores, and CLI end-to-end with `STAKE_MOCK=1`
+    - Retain the 120-function construction spy and scoped pipeline tests; add 25 adversarial cases covering structural ownership, decorators/defaults/annotations, nested and async definitions, methods, duplicate names at different depths, invalid names, Unicode source slicing, and the ID-rank tradeoff. A 500-function test verifies that exactly three selected complete sources are constructed and compiled
     - _Requirements: [Req 17.1], [Req 17.3], [Req 17.5], [Req 17.6], [Req 17.7], [Req 17.10], [Req 17.11], [Req 17.12], [Req 17.13], [Req 17.14], [Req 17.15], [Req 17.16], [Req 17.18]_
-  - [x] 26.4 Validate across Python versions
-    - 270 passed, 0 failed on each of 3.10, 3.11, 3.12, 3.13, 3.14 and 3.15 (248 existing + 22 new)
-    - No live Gemini calls
+  - [x] 26.4 Validate audited corrections across Python versions
+    - Actual complete-suite results on Windows: 295 passed, 0 failed, 0 skipped individually on Python 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.3 and 3.15.2 (270 original cases plus 25 adversarial cases). These green results do not cover or resolve the separately reproduced Verifier false-positive
+    - No live Gemini calls; exact library releases are tested outside the repository
     - _Requirements: [Req 17.1]-[Req 17.18]_
   - [x] 26.5 Record Requirement 17 in `requirements.md` and the design section in `design.md`
     - _Requirements: [Req 17.1]-[Req 17.18]_
+  - Integration limitations confirmed independently:
+    - The unchanged Verifier can accept `ValueError('assertion crash, not a failed assertion')` as a clean assertion kill because it searches for the substring `assert` in failure metadata. A valid original and candidate test reproduced `VerifyResult(accepted=True, reason='ok')` against that crashing mutant. This is a blocking false-positive, not a passing correctness result; the owner must classify actual exception types and reconcile subprocess exit status with XML. The Verifier was explicitly left unchanged.
+    - Exact releases were inspected and tested outside the repository on Python 3.12: more-itertools 11.2.1 `outer_product` has no eligible sites (0 mutants), boltons 26.2.0 `asciify` has 1, and simpleeval 1.0.8 `safe_power` has 4. The extracted, unchanged upstream outer-product test class passes 1 test; shipped boltons string tests pass 27 and simpleeval basic tests pass 14. The entire more-itertools test file exceeded a 60-second baseline limit; the focused class succeeds.
+    - `outer_product` cannot demonstrate mutation-score improvement under the four existing operators. more-itertools 11.2.1 also declares Python >=3.11. Its full module imports `.recipes`, which the standalone Verifier does not copy, so direct candidate verification fails to import even on a supported version. Selecting another eligible target or expanding operators/dependency support requires separate work.
+    - Mock integration against the existing string suite leaves the asciify mutant possibly equivalent (0.0 before/after). Against simpleeval's basic suite, safe_power has 1 existing kill, 2 possible equivalents and 1 runtime error (0.25 before/after); the error is never counted as a kill. Controlled valid candidate tests were accepted by the real Verifier for asciify and a safe_power boundary after converting the unexpected exception into an assertion failure. These checks make no live Generator calls.
+    - Installed CLI execution outside the repository with `--function is_adult` produces exactly 3 selected mutants, 1.0 before/after scores, unique IDs and the unchanged report contract. Unfiltered records were independently compared with main on an adversarial source corpus and remain identical.
+    - The ID-suffix limitation remains explicit in Requirement 17: exact legacy accepted-index equality, zero unrelated compilation, and unchanged unfiltered IDs cannot all be guaranteed without a prior full-run cache. Structural sites, mutation contents and complete sources agree; repeated filtered IDs remain deterministic and unique.
+    - The previously confirmed Latin-1 Verifier cookie limitation was reproduced again. Methods and nested functions can be selected lexically, but the Generator's simple `from module import function` prompt and the standalone Verifier do not provide a general execution strategy for them or dependency-heavy modules. Live Gemini validation remains outside this audit; no paid calls were made. Genuine activity records and protected modules were preserved.
 
 ## Notes
 
