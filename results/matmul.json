@@ -1,0 +1,43 @@
+{
+  "target": "more_itertools/recipes.py",
+  "score_before": 0.0,
+  "score_after": 0.0,
+  "mutants": [
+    {
+      "id": "numeric_tweak:1050:15:172",
+      "function": "matmul",
+      "line": 1050,
+      "operator": "numeric_tweak",
+      "original": "0",
+      "mutated": "1",
+      "status": "error",
+      "new_test": null,
+      "rejected_candidates": [
+        {
+          "test": "from decimal import Decimal\nfrom fractions import Fraction\nfrom more_itertools.recipes import matmul\n\n\ndef test_matmul_empty_or_zero_dimension():\n    # A matrix with 0 columns (e.g. m2 has shape (2, 0)) will cause n = len(m2[0]) to be 0.\n    # The original implementation handles batched correctly for n=0 or raises/yields empty as expected,\n    # but the bug changed a 0 to a 1 which breaks empty column dimensions or index shifts.\n    m1 = [(1, 2)]\n    m2 = [()]\n    assert list(matmul(m1, m2)) == [()]\n",
+          "reason": "failed on the original code (error: failed without an assertion)"
+        }
+      ]
+    },
+    {
+      "id": "numeric_tweak:1050:15:173",
+      "function": "matmul",
+      "line": 1050,
+      "operator": "numeric_tweak",
+      "original": "0",
+      "mutated": "-1",
+      "status": "error",
+      "new_test": null,
+      "rejected_candidates": [
+        {
+          "test": "",
+          "reason": "Gemini API error 503"
+        },
+        {
+          "test": "from decimal import Decimal\nfrom fractions import Fraction\nfrom more_itertools.recipes import matmul\n\ndef test_matmul_empty_matrix():\n    m1 = []\n    m2 = [()]\n    assert list(matmul(m1, m2)) == []\n",
+          "reason": "failed on the original code (error: failed without an assertion)"
+        }
+      ]
+    }
+  ]
+}

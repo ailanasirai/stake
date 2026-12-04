@@ -1,0 +1,18 @@
+{
+  "target": "boltons/strutils.py",
+  "score_before": 0.0,
+  "score_after": 1.0,
+  "mutants": [
+    {
+      "id": "condition_negation:442:8:94",
+      "function": "asciify",
+      "line": 442,
+      "operator": "condition_negation",
+      "original": "if ignore:\n    mode = 'ignore'",
+      "mutated": "if not ignore:\n    mode = 'ignore'",
+      "status": "killed_by_stake",
+      "new_test": "from boltons.strutils import asciify\n\n\ndef test_asciify_ignore_flag_behavior():\n    # When ignore=True, unasciible characters should be ignored (dropped).\n    # When ignore=False (default), unasciible characters raise a UnicodeEncodeError.\n    text = \"cafe\\u2603\"  # Contains a snowman character which is not ASCII\n    \n    assert asciify(text, ignore=True) == b'cafe'\n    assert asciify(text, ignore=False)\n",
+      "rejected_candidates": []
+    }
+  ]
+}

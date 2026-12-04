@@ -1,0 +1,61 @@
+{
+  "target": "simpleeval.py",
+  "score_before": 0.25,
+  "score_after": 0.25,
+  "mutants": [
+    {
+      "id": "condition_negation:454:4:19",
+      "function": "safe_power",
+      "line": 454,
+      "operator": "condition_negation",
+      "original": "if abs(a) > MAX_POWER or abs(b) > MAX_POWER:\n    raise NumberTooHigh(f\"Sorry! I don't want to evaluate {a} ** {b}\")",
+      "mutated": "if not (abs(a) > MAX_POWER or abs(b) > MAX_POWER):\n    raise NumberTooHigh(f\"Sorry! I don't want to evaluate {a} ** {b}\")",
+      "status": "error",
+      "new_test": null,
+      "rejected_candidates": []
+    },
+    {
+      "id": "comparison_flip:454:7:20",
+      "function": "safe_power",
+      "line": 454,
+      "operator": "comparison_flip",
+      "original": "abs(a) > MAX_POWER",
+      "mutated": "abs(a) >= MAX_POWER",
+      "status": "possibly_equivalent",
+      "new_test": null,
+      "rejected_candidates": [
+        {
+          "test": "```python\nfrom simpleeval import safe_power, MAX_POWER, NumberTooHigh\n",
+          "reason": "does not assert about the target function"
+        }
+      ]
+    },
+    {
+      "id": "comparison_flip:454:29:21",
+      "function": "safe_power",
+      "line": 454,
+      "operator": "comparison_flip",
+      "original": "abs(b) > MAX_POWER",
+      "mutated": "abs(b) >= MAX_POWER",
+      "status": "possibly_equivalent",
+      "new_test": null,
+      "rejected_candidates": [
+        {
+          "test": "from simpleeval import safe_power, MAX_POWER, NumberTooHigh\n\n\ndef test_safe_power_boundary_b():\n    assert safe_power(2, MAX_POWER - 1) == 2 ** (MAX_POWER - 1)\n    \n    try:\n        safe_power(2, MAX_POWER)\n    except NumberTooHigh:\n        pass\n    else:\n        assert False, \"Expected NumberTooHigh when abs(b) == MAX_POWER\"\n",
+          "reason": "failed on the original code (assertion_failed: assertion failed)"
+        }
+      ]
+    },
+    {
+      "id": "arithmetic_swap:456:11:22",
+      "function": "safe_power",
+      "line": 456,
+      "operator": "arithmetic_swap",
+      "original": "a ** b",
+      "mutated": "a * b",
+      "status": "killed_by_existing",
+      "new_test": null,
+      "rejected_candidates": []
+    }
+  ]
+}
