@@ -87,3 +87,32 @@ def test_every_tweak_matches_textual_substitution(template, literal):
         value = ast.literal_eval(r.mutated)
         expected = template.format(lit=f"({value!r})") + "\n"
         assert _dump(r.mutated_source) == _dump(expected), (source, r.mutated_source)
+
+
+# One numeric literal per template; every other operand is a name. A tweak that yields a
+# negative value must parse to the same tree as textual substitution of "(value)".
+_SWEEP_TEMPLATES = [
+    "x = {l} ** n", "x = n ** {l}", "x = -{l} ** n", "x = ({l}) ** n ** m", "x = n ** m ** {l}",
+    "x = {l} .real", "x = {l}[i]", "x = n[{l}]", "x = n[{l}:]", "x = n[::{l}]", "x = {l}(a)",
+    "x = -{l}", "x = ~{l}", "x = +{l}", "x = not {l}", "x = - -{l}",
+    "x = {l} * n", "x = n * {l}", "x = n - {l}", "x = {l} - n", "x = n // {l}", "x = {l} % n",
+    "x = {l} if c else d", "x = c if {l} else d", "x = c if d else {l}",
+    "x = [{l}]", "x = ({l},)", "x = f({l})", "x = f(k={l})", "x = {{{l}: v}}",
+    "x = {l} < n", "x = n < {l} < m", "x = {l} and n", "x = lambda a={l}: a",
+    "x = (y := {l})", "x = {l} @ n", "x = n << {l}", "x = {l} | n", "x = {l} ^ n",
+]
+_SWEEP_LITERALS = ["0", "0.0", "0.5", "1", "2", "1.5", "10"]
+
+
+@pytest.mark.filterwarnings("ignore::SyntaxWarning")  # e.g. subscripting a literal
+def test_exhaustive_position_sweep():
+    checked = 0
+    for template in _SWEEP_TEMPLATES:
+        for literal in _SWEEP_LITERALS:
+            source = template.format(l=literal) + "\n"
+            for r in _tweaks(source):
+                value = ast.literal_eval(r.mutated)
+                expected = template.format(l=f"({value!r})") + "\n"
+                assert _dump(r.mutated_source) == _dump(expected), (source, r.mutated_source)
+                checked += 1
+    assert checked > 500
