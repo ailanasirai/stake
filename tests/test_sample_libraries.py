@@ -22,12 +22,12 @@ EXPERIMENTS = ROOT / "experiments"
 # directory, module file (relative to the directory), license file, target function
 LIBS = {
     "simpleeval": ("simpleeval.py", "LICENCE", "safe_power"),
-    "more_itertools": ("more_itertools/more.py", "LICENSE", "outer_product"),
+    "more_itertools": ("more_itertools/recipes.py", "LICENSE", "matmul"),
     "boltons": ("boltons/strutils.py", "LICENSE", "asciify"),
 }
 UPSTREAM_TESTS = {
     "simpleeval": [],
-    "more_itertools": ["-k", "OuterProductTests"],
+    "more_itertools": ["tests/test_recipes.py", "-k", "MatMulTests"],
     "boltons": [],
 }
 
@@ -85,8 +85,8 @@ def test_target_functions_import_and_behave():
             "else:\n    raise SystemExit('no error')\n"
         ),
         "more_itertools": (
-            "from operator import mul\nfrom more_itertools import outer_product\n"
-            "assert list(outer_product(mul, range(1, 4), range(1, 3))) == [(1, 2), (2, 4), (3, 6)]\n"
+            "from more_itertools import matmul\n"
+            "assert list(matmul([(7, 5), (3, 5)], [(2, 5), (7, 9)])) == [(49, 80), (41, 60)]\n"
         ),
         "boltons": (
             "from boltons.strutils import asciify\n"
@@ -121,14 +121,11 @@ def test_upstream_tests_pass(lib):
 # --- Stake integration ------------------------------------------------------
 
 @functools.lru_cache(maxsize=None)
-def _all_mutants(lib):
-    # The mutator is slow on large files (about 45 s for strutils.py), so run it once per library.
-    module, _, _ = LIBS[lib]
-    return generate_mutants(EXPERIMENTS / lib / module)
-
-
 def _mutants_for(lib, func):
-    return [m for m in _all_mutants(lib) if m.function_name == func]
+    # function_name restricts mutation to the target function. Mutating a whole module takes
+    # tens of seconds (strutils.py) to minutes (more.py); the filtered run takes well under a second.
+    module, _, _ = LIBS[lib]
+    return generate_mutants(EXPERIMENTS / lib / module, function_name=func)
 
 
 def test_mutator_finds_mutants_in_safe_power():
@@ -142,8 +139,8 @@ def test_mutator_finds_mutant_in_asciify():
 
 
 def test_outer_product_has_no_mutants_for_stake_operators(tmp_path):
-    # Known limit (see experiments/README.md). Checked on the function's own source,
-    # because mutating all of more.py takes minutes.
+    # Why outer_product was replaced by matmul (see experiments/README.md). Checked on the
+    # function's own source, because mutating all of more.py takes minutes.
     source = (EXPERIMENTS / "more_itertools/more_itertools/more.py").read_text(encoding="utf-8")
     func = next(n for n in ast.parse(source).body
                 if isinstance(n, ast.FunctionDef) and n.name == "outer_product")
@@ -201,3 +198,85 @@ def test_verifier_rejects_test_that_passes_on_the_asciify_mutant():
     result = verify(mod_path.read_text(encoding="utf-8"), mutant.mutated_source,
                     passes_on_mutant, "strutils", "asciify")
     assert not result.accepted and "buggy" in result.reason
+
+
+# --- matmul (replaced outer_product; approved by Aila) ----------------------
+
+MATMUL_PATH = EXPERIMENTS / "more_itertools/more_itertools/recipes.py"
+
+
+def _matmul_mutant(mutated_text):
+    return next(m for m in _mutants_for("more_itertools", "matmul") if m.mutated == mutated_text)
+
+
+def test_matmul_has_exactly_two_mutants_in_matmul_only():
+    mutants = _mutants_for("more_itertools", "matmul")
+    assert len(mutants) == 2
+    assert {m.function_name for m in mutants} == {"matmul"}
+    assert {m.operator for m in mutants} == {"numeric_tweak"}
+    assert sorted(m.mutated for m in mutants) == ["-1", "1"]
+    assert {m.original for m in mutants} == {"0"}
+    source = MATMUL_PATH.read_text(encoding="utf-8")
+    func = next(n for n in ast.parse(source).body
+                if isinstance(n, ast.FunctionDef) and n.name == "matmul")
+    assert all(func.lineno <= m.line_number <= func.end_lineno for m in mutants)
+    for m in mutants:
+        assert "len(m2[" + m.mutated + "])" in m.mutated_source  # the one planted change
+        assert "len(m2[0])" not in m.mutated_source
+        compile(m.mutated_source, "<mutant>", "exec")  # complete, valid module
+
+
+def test_matmul_filter_does_not_mutate_neighbouring_functions():
+    # consume() is in the same file and has mutants of its own. None may leak into the
+    # matmul result, and matmul mutants must not appear in the consume result.
+    matmul_ids = {m.mutant_id for m in _mutants_for("more_itertools", "matmul")}
+    other = generate_mutants(MATMUL_PATH, function_name="consume")
+    assert other and {m.function_name for m in other} == {"consume"}
+    assert matmul_ids.isdisjoint({m.mutant_id for m in other})
+
+
+_MATMUL_SQUARE = (
+    "from recipes import matmul\n\n"
+    "def test_matmul_square():\n"
+    "    assert list(matmul([(7, 5), (3, 5)], [(2, 5), (7, 9)])) == [(49, 80), (41, 60)]\n"
+)
+_MATMUL_ONE_ROW = (
+    "from recipes import matmul\n\n"
+    "def test_matmul_single_row():\n"
+    "    assert list(matmul([(2,)], [(3,)])) == [(6,)]\n"
+)
+
+
+def _verify_matmul(mutated_text, candidate):
+    mutant = _matmul_mutant(mutated_text)
+    return verify(MATMUL_PATH.read_text(encoding="utf-8"), mutant.mutated_source, candidate, "recipes", "matmul")
+
+
+def test_matmul_indexerror_mutant_cannot_be_a_verified_kill():
+    """Aila's instruction: the m2[1] mutant raises IndexError on a one-row matrix.
+
+    That is a crash, not a failed assertion, so the Verifier must reject the candidate
+    that exposes it. (For valid rectangular matrices both mutants are indistinguishable.)
+    """
+    with pytest.raises(IndexError):
+        ns = {}
+        exec(_matmul_mutant("1").mutated_source, ns)
+        list(ns["matmul"]([(2,)], [(3,)]))
+    result = _verify_matmul("1", _MATMUL_ONE_ROW)
+    assert not result.accepted
+    assert "clean assertion failure" in result.reason
+
+
+def test_matmul_natural_candidates_do_not_kill_either_mutant():
+    # On a valid matrix every row has the same length, so m2[1] and m2[-1] behave like m2[0].
+    for mutated in ("1", "-1"):
+        result = _verify_matmul(mutated, _MATMUL_SQUARE)
+        assert not result.accepted and "buggy" in result.reason, (mutated, result.reason)
+
+
+def test_matmul_mock_generator_candidate_is_rejected():
+    mutant = _matmul_mutant("-1")
+    weak = generate_test("recipes", "matmul", "", "", mutant.original, mutant.mutated,
+                         mutant.line_number, mock=True)
+    result = verify(MATMUL_PATH.read_text(encoding="utf-8"), mutant.mutated_source, weak, "recipes", "matmul")
+    assert not result.accepted
