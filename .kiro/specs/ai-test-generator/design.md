@@ -256,7 +256,7 @@ validation and cache-entry validation, which are not listed here.)
 | Module | Relationship |
 |---|---|
 | `stake/mutator.py` | Produces `MutantRecord`s; the Runner (not the Generator) maps them to the flat arguments. |
-| `stake/runner.py` (pending, Member 1) | Sole caller within the hunt pipeline of `generate_test` and `verify`; assembles `existing_tests`, `module_name`, `function_source`; writes `report.json`. The MCP server (see below) will call `generate_test` separately, outside the hunt pipeline. |
+| `stake/runner.py` (Member 1, merged into main) | Sole caller within the hunt pipeline of `generate_test` and `verify`; assembles `existing_tests`, `module_name`, `function_source`; writes `report.json`. The MCP server (see below) will call `generate_test` separately, outside the hunt pipeline. |
 | `stake/verifier.py` | Consumes the returned code as `test_code` with full-module `original_source`/`mutant_source`. No import dependency between generator and verifier at module level. |
 | `mcp_server/` (Member 2, later) | Will call `generate_test` via the same flat interface. |
 

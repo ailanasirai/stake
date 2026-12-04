@@ -12,9 +12,9 @@ Status is recorded only where verification evidence exists (see "Verification" b
 - [x] 8. `pyproject.toml`: `mcp` optional dependency and `mcp_server` package discovery
 - [x] 9. Documentation: `mcp_server/README.md` and this spec
 - [x] 10. Mocked unit tests, fake-CLI process tests, stdio protocol tests
-- [ ] 11. Integration test against the real CLI on `feature/backend-ai`. The test is written and passes against an export of `origin/main`. It is skipped on this branch because `stake/cli.py` and `tests/fixtures/` are not here yet (Member 1, PR #2). Mark complete after the CLI is merged and the test runs here.
+- [x] 11. Integration test against the real CLI. Originally skipped on `feature/backend-ai` because `stake/cli.py` and `tests/fixtures/` were not there yet. On `michael/backend-integration` (feature/backend-ai merged with main) the skip condition is false and `test_real_cli_integration` runs and passes in clean `.[test,mcp]` virtual environments on Python 3.10, 3.11, 3.12, 3.13, 3.14 and 3.15 (Windows). A separate real stdio MCP client session against the installed CLI also returned the CLI report unchanged.
 - [ ] 12. Windows Job Object (optional hardening for descendants whose parent exited)
 
 ## Verification
 
-See the completion report of the hardening pass for commands and counts. Item 11 stays open until the integration test passes on this branch.
+See the completion report of the hardening pass for commands and counts. Item 11 is complete: the integration test runs and passes on the integration branch. Item 12 remains optional and open.

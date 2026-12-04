@@ -100,15 +100,17 @@ weakly tested target functions from the sample libraries in
 (FR-8.3): `existing_tests` = the relevant upstream test files,
 `function_source` from the original module, `module_name` per library.
 
-**Target selection (pending confirmation):**
+**Target selection (confirmed):**
 - `safe_power` (simpleeval 1.0.8) and `asciify` (boltons 26.2.0), from the
   original selection.
 - The original more-itertools target, `outer_product` (11.2.1), produces
   0 mutants with Stake's four operators and cannot change a mutation
-  score. `matmul` (more-itertools 11.2.1, `recipes.py`) is proposed as
-  its replacement and is **awaiting Aila's explicit confirmation**.
+  score. Aila approved `matmul` (more-itertools 11.2.1, `recipes.py`) as
+  its replacement; it yields 2 mutants. The `m2[1]` mutant raises
+  `IndexError` on a one-row matrix, which is a crash, so it cannot be a
+  verified kill (per Aila). See `experiments/README.md`.
 
-**Blocked by:** the target confirmation above and an available API key.
+**Blocked by:** an available API key (live validation is owned by Aila).
 No real Gemini request has been made for B3.
 
 **Done when:** three candidates returned and cached; a re-run is a cache
