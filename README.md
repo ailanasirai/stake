@@ -1,5 +1,7 @@
 <div align="center">
 
+![Stake: Bury Weak Tests](docs/banner.png)
+
 # 🪦 Stake
 
 **Plant bugs. Find the tests that miss them. Keep only the AI-written tests that are verified.**
@@ -78,13 +80,33 @@ flowchart TD
     R3 -->|"yes"| OK["Accepted"]
 ```
 
-A crash, an import error, `assert True`, or a flaky test never counts as a kill.
+A crash, an import error, `assert True`, or a flaky test never counts as a kill. A test that fails because the mutant raised an unrelated exception (for example a `ValueError` whose message happens to contain the word "assert") is also rejected: the failure must be a genuine assertion failure. We found and fixed that false positive during our own testing, and it has regression tests.
 
 ## Quick start
+
+Use a virtual environment so Stake does not mix with other Python packages on your machine.
 
 ```bash
 git clone https://github.com/ailanasirai/stake.git
 cd stake
+python -m venv .venv
+```
+
+Activate it:
+
+```powershell
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+```
+
+```bash
+# macOS or Linux
+source .venv/bin/activate
+```
+
+Then install and run the tests:
+
+```bash
 python -m pip install -e ".[test]"
 python -m pytest -q
 ```
@@ -113,20 +135,23 @@ Optional: set `GEMINI_MODEL` to choose the Gemini model name.
 ## Usage
 
 ```bash
-stake hunt <target.py> [--root ROOT] [--tests TESTS] [--timeout SECONDS] [--attempts N] [--module NAME] [--output report.json]
+stake hunt <target.py> [--root ROOT] [--tests TESTS] [--timeout SECONDS] [--attempts N] [--module NAME] [--function NAME] [--output report.json]
 ```
 
 | Option | Meaning |
 |---|---|
 | `target` | Path to one target Python file |
 | `--root` | Project root |
-| `--tests` | Test directory (default: `tests/`) |
+| `--tests` | Test directory, relative to `--root` (default: `tests/`) |
 | `--timeout` | Per-mutant timeout in seconds |
 | `--attempts` | Max generation attempts per survivor |
 | `--module` | Explicit module name (for nested packages) |
+| `--function` | Only mutate this one function |
 | `--output` | Where to write the report |
 
 `python -m stake.cli hunt ...` works too.
+
+The repository also includes a small MCP server in [`mcp_server/`](mcp_server/) that exposes a `hunt(path)` tool, so an MCP client can run Stake on a file.
 
 <details>
 <summary><b>Report format (<code>report.json</code>)</b></summary>
@@ -158,21 +183,28 @@ Statuses: `killed_by_existing`, `killed_by_stake`, `survived`, `possibly_equival
 
 ## The Graveyard
 
-[`graveyard/index.html`](graveyard/index.html) is a single static page. Put it next to a `report.json` and open it to see every mutant as a tombstone, with the original code, the bug, the status, and the test Stake kept. A demo-data button loads [`report.sample.json`](graveyard/report.sample.json), which is made-up sample data and is labelled as such in the page.
+[**Open the live Graveyard**](https://ailanasirai.github.io/stake/graveyard/)
 
-> TODO add the live Graveyard link here once GitHub Pages is enabled.
+[`graveyard/index.html`](graveyard/index.html) is a single static page. Put it next to a `report.json` and open it to see every mutant as a tombstone, with the original code, the bug, the status, and the test Stake kept. A demo-data button loads [`report.sample.json`](graveyard/report.sample.json), which is made-up sample data and is labelled as such in the page.
 
 ## Results
 
-Honest status: one small demo, plus real-library runs that are still in progress.
+Honest status: one toy demo and a small check on three real open-source functions. The sample is tiny, so read these as a starting point, not as proof.
 
 | Target | Mutants | Score before | Score after | Notes |
 |---|---|---|---|---|
 | Demo `is_adult(age)` (toy function, the only existing test checks age 30) | 3 | 0.0% | 66.7% | 2 killed by Stake, 1 survived and is listed as possibly equivalent |
-| TODO real function 1 | TODO | TODO | TODO | TODO |
-| TODO real function 2 | TODO | TODO | TODO | TODO |
+| `asciify` (boltons) | 1 | 0% | 100% | The single mutant was killed by a Stake test |
+| `safe_power` (simpleeval) | 4 | 25% | 25% | No new kill. Some mutants crash the code, which is reported as `error` |
+| `matmul` (more-itertools) | 2 | 0% | 0% | No new kill. One mutant raises `IndexError`, which no assertion-based test can catch |
 
-Our sanity gate: on real functions from open-source libraries, the average mutation score should rise by at least 20 points. TODO state whether the gate was met. The libraries are used only as external test subjects and are not included in this repository.
+Across the three real functions (7 mutants), Stake killed **1 additional bug**. Pooled, the score moved from 14.3% to 28.6%.
+
+Our sanity gate was: on real functions, the average mutation score should rise by at least 20 points. The per-function average rose by 33 points, but only because `asciify` has a single mutant. Pooled it rose by 14 points. **We do not consider the gate convincingly met**, and we would need many more functions to say anything firm.
+
+Why some mutants stay alive: Stake only accepts a generated test if it fails on the mutant with a real assertion. If a mutant makes the code crash, no such test exists, so the mutant is reported as `error` instead of a kill. This is stricter than classic mutation testing, so these scores are conservative.
+
+Raw reports for the three real runs are in [`results/`](results/). The libraries are third-party code used only as test subjects, see [`experiments/README.md`](experiments/README.md) for how each one was run. For `matmul` we used the upstream `test_recipes.py` from more-itertools v11.2.1 as the existing suite, because the full upstream test file is too large to run once per mutant.
 
 The demo used live Gemini, not the mock generator. A larger model run first returned HTTP 503 for every request, and the smaller `flash-lite` model succeeded, so the demo result depends on the model and on the API being available.
 
@@ -186,16 +218,20 @@ The demo used live Gemini, not the mock generator. A larger model run first retu
 | [`stake/verifier.py`](stake/verifier.py) | The four-rule Verifier |
 | [`stake/reporter.py`](stake/reporter.py) | Writes `report.json` and the scores |
 | [`stake/cli.py`](stake/cli.py) | The `stake hunt` command |
+| [`mcp_server/`](mcp_server/) | MCP server with a `hunt(path)` tool |
 | [`graveyard/`](graveyard/) | Static Graveyard page and sample data |
-| [`tests/`](tests/) | Test suite (248 tests at the time of the last merge) |
+| [`results/`](results/) | Reports from the real-library runs |
+| [`experiments/`](experiments/) | Vendored third-party sample libraries used as test subjects |
+| [`tests/`](tests/) | Test suite (426 tests at the time of the last merge) |
+| [`docs/`](docs/) | Images and documentation |
 | [`.kiro/`](.kiro/) | Specs, steering and hooks |
 
 ## How we used Kiro
 
-- **Specs:** [`.kiro/specs/`](.kiro/specs/) holds specs for the mutator and for the runner and CLI. Spec documents for the AI test generator are in review.
+- **Specs:** [`.kiro/specs/`](.kiro/specs/) holds the specs we wrote before the code, for the mutator, the runner and CLI, and the AI test generator.
 - **Steering:** [`.kiro/steering/stake.md`](.kiro/steering/stake.md) holds the project rules.
 - **Hook:** [`.kiro/hooks/secret-leak-check.json`](.kiro/hooks/secret-leak-check.json) scans saved Python files for hardcoded Google API keys.
-- TODO add the MCP server here only if it is really built.
+- **MCP:** the [`mcp_server/`](mcp_server/) folder exposes Stake as an MCP tool.
 
 Parts of the code and documentation were written with AI assistance (Kiro and Claude). Every change was reviewed and tested by the team.
 
@@ -208,10 +244,12 @@ Parts of the code and documentation were written with AI assistance (Kiro and Cl
 ## Limitations
 
 - Only four mutation operators. A function without comparisons, arithmetic, numbers or conditions produces zero mutants (we found this with `outer_product` from more-itertools).
+- Mutants that crash the code (for example an `IndexError`) cannot be killed by an assertion-based test, so they stay `error`.
 - Python only, and one target file per run.
 - Equivalent mutants cannot be told apart from real misses. Stake labels some survivors "possibly equivalent", and at least one in our demo is a real miss.
 - The Verifier runs the target as a standalone copy, so modules with heavy dependencies need extra work. Source files in Latin-1 encoding are not handled correctly yet.
-- LLM calls cost quota and can fail. We saw HTTP 503 errors from Gemini. TODO update this line when retry with backoff is merged.
+- LLM calls cost quota and can fail. We saw HTTP 503 errors from Gemini. The generator retries failed calls, but a long outage still leaves survivors without a test.
+- Real-library results come from only three functions, so they say little about how well Stake works in general.
 - Tested on Windows with Python 3.10 to 3.14, not on other operating systems.
 
 ## Team
@@ -219,12 +257,12 @@ Parts of the code and documentation were written with AI assistance (Kiro and Cl
 | Name | Role | GitHub |
 |---|---|---|
 | Aila Nasir | Team lead: verifier, generator, steering, hooks | [@ailanasirai](https://github.com/ailanasirai) |
-| Michael Akinwumi | Mutator, runner, CLI, reporter | [@9jaDevo](https://github.com/9jaDevo) |
-| M. Bilal Hussain | Generator specs, retry handling | [@bilalwebs](https://github.com/bilalwebs) |
+| Michael Akinwumi | Mutator, runner, CLI, reporter, backend integration | [@9jaDevo](https://github.com/9jaDevo) |
+| M. Bilal Hussain | Generator specs, retry handling, MCP server, sample-library setup | [@bilalwebs](https://github.com/bilalwebs) |
 
 ## Acknowledgements
 
-Open-source libraries used as external test subjects (not included in this repo): [more-itertools](https://github.com/more-itertools/more-itertools), [boltons](https://github.com/mahmoud/boltons) and [simpleeval](https://github.com/danthedeckie/simpleeval). Built for [Kiroween 2026](https://kiroween.devpost.com/).
+Open-source libraries used as external test subjects: [more-itertools](https://github.com/more-itertools/more-itertools), [boltons](https://github.com/mahmoud/boltons) and [simpleeval](https://github.com/danthedeckie/simpleeval). Copies under `experiments/` are third-party code under their own licenses and are not part of Stake. Built for [Kiroween 2026](https://kiroween.devpost.com/).
 
 ## License
 
