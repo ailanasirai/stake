@@ -129,8 +129,8 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
   - Only called for mutants with `status == "survived"`
   - _Requirements: [Req 4.8], [Req 4.9], [Req 4.10], [Req 4.11], [Req 16.1], [Req 16.2], [Req 16.3], [Req 16.4], [Req 16.5], [Req 16.6]_
 
-- [ ] 14. Checkpoint — verify runner module
-  - Core runner tests pass; the complete integration checkpoint remains blocked by the unchanged Verifier compatibility failures documented below.
+- [x] 14. Checkpoint — verify runner module
+  - Post-merge validation at `503f04bdb72a342002e69d456dbb820c8fe8d59c`: all 248 tests, including runner integration tests, pass individually on Windows with Python 3.10–3.14.
   - Ensure all tests pass, ask the user if questions arise.
 
 - [x] 15. Implement `write_report()` in `stake/reporter.py`
@@ -267,20 +267,21 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
   - Assert: report is valid JSON; `score_before ∈ [0.0, 1.0]`; `score_after ∈ [0.0, 1.0]`; every mutant has a status from the allowed set; original `calc.py` unchanged; all temp dirs cleaned up
   - _Requirements: [Req 11.13], [Req 11.24]_
 
-- [ ] 23. Write verifier compatibility regression tests in `tests/test_runner.py`
-  - Tests are implemented with the real Verifier and derived module names. Acceptance remains blocked: dotted modules fail; standalone verification also fails on Windows with Python 3.10 and 3.14. No skip or expected-failure marker hides these failures.
+- [x] 23. Write verifier compatibility regression tests in `tests/test_runner.py`
+  - The implemented tests use the real Verifier and derived module names. Standalone and dotted-package compatibility pass on every tested version, including Python 3.10 and 3.14 on Windows. Aila's Windows environment and package-directory fixes in `840dacb` resolve the previous compatibility failures; all six added regression tests pass.
   - `TestRealVerifierIntegration` with two layout cases:
     - Standalone: derive module name for `calc.py` at a temp root → pass to `verifier._run_pytest` with `CALC_SOURCE` and a trivial test → assert status is `"passed"` (not `"no_tests"` or `"error"`)
     - Package: create `tmp/mypkg/__init__.py` + `tmp/mypkg/utils.py` → derive module name → same assertion
   - _Requirements: [Req 13.1], [Req 13.2]_
 
 - [ ] 24. Write regression test in `tests/test_runner.py` asserting existing suites still pass
-  - Both original suites are executed in the full matrix. The all-green assertion cannot be met while the existing Verifier tests fail on Python 3.10/3.14; a redundant subprocess wrapper has not been added.
+  - Explicit regression execution is successful: `pytest tests/test_mutator.py tests/test_verifier.py -q --tb=short` ran in a subprocess on Python 3.10 with exit code 0 and 116 passed. Both suites also pass within the full matrix on Python 3.10–3.14.
+  - The proposed persistent subprocess wrapper test in `tests/test_runner.py` is still missing. Keep this implementation task unchecked: a successful explicit run verifies current behavior but does not add the requested regression test.
   - Run `pytest tests/test_mutator.py tests/test_verifier.py` via `subprocess.run` and assert exit code 0
   - _Requirements: [Req 11.15]_
 
-- [ ] 25. Final checkpoint — full suite green, CLI smoke test
-  - Installed CLI and mock-mode execution pass. Full-suite acceptance is pending the protected Verifier fixes; it must not be marked complete.
+- [x] 25. Final checkpoint — full suite green, CLI smoke test
+  - The full 248-test suite passes on each tested Python version. Installed CLI execution outside the repository and the end-to-end mock pipeline pass; the generated report's JSON structure, field order, unique IDs, statuses, and exact scores were verified. The Latin-1 limitation and live Gemini validation remain separate outstanding items below.
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 26. Function-level mutation filtering (`--function`)
@@ -325,26 +326,26 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
 
 ### Validation and integration limitations
 
-Full project suite on Windows, using fresh editable installations and `STAKE_MOCK=1`:
+Post-merge validation of `503f04bdb72a342002e69d456dbb820c8fe8d59c` on Windows with `STAKE_MOCK=1`, using the existing per-version editable environments. Each Python version ran the complete suite independently:
 
 | Python | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| 3.10.22 | 237 | 5 | 0 |
-| 3.11.18 | 241 | 1 | 0 |
-| 3.12.16 | 241 | 1 | 0 |
-| 3.13.18 | 241 | 1 | 0 |
-| 3.14.3 | 237 | 5 | 0 |
+| 3.10.22 | 248 | 0 | 0 |
+| 3.11.18 | 248 | 0 | 0 |
+| 3.12.16 | 248 | 0 | 0 |
+| 3.13.18 | 248 | 0 | 0 |
+| 3.14.3 | 248 | 0 | 0 |
 
-The unchanged baseline initially passed 177 tests on Python 3.12. The final suite contains 242 tests. On Python 3.11–3.13 the only failure is dotted-package Verifier compatibility. On Python 3.10/3.14 there are also two original Verifier failures, standalone compatibility failure, and generated-boundary-test integration failure, all caused by Verifier subprocess startup. No failing test was skipped or marked as an expected failure. Other operating systems were not executed.
+All 248 tests pass on each version with no failures, skips, or expected-failure markers concealing regressions. Previously failing Windows subprocess, standalone-module, dotted-package, and generated-boundary-test integration checks now pass. This confirms compatibility of the current suite across Python 3.10–3.14 on Windows. Other operating systems were not executed. The separately reproduced Latin-1 limitation is not covered by this green suite.
 
 - The latest upstream hook, Graveyard page, and sample report were merged intact. The existing steering fields and committed Phase 02 report structure are preserved. `error` and `timeout` are explicit Phase 02 statuses, are never renamed to survivors or counted as kills, and remain in the total-mutant denominator required by the contract. The current Graveyard page displays these as unknown statuses; its owner must handle them before frontend acceptance.
 - Clean editable installs were created for Python 3.10–3.14. An isolated source distribution and wheel build, a wheel installation without the test extra, and installed console execution outside the repository were verified. pytest is a runtime dependency because the runner invokes it in subprocesses.
-- The real Generator mock deliberately produces weak tests: the fixture report has 8 mutants, 6 existing kills, 2 possibly equivalent mutants, and scores of 0.75 before and after. A deterministic Generator test double with the real Verifier on Python 3.12 produces `killed_by_stake` and raises the score from 0.0 to 1.0. No paid API calls were made.
-- The Verifier remains outside the authorized change scope. Its flat `{module_name}.py` file layout does not support dotted packages. On Python 3.10/3.14 on Windows, its stripped subprocess environment causes pytest startup failures (Python 3.14 was observed failing to import `_overlapped` with WinError 10106). These blockers are exposed by ordinary failing regression tests. The original Verifier tests and source remain intact.
-- A separate real-Verifier check also confirmed a non-UTF-8 source-cookie limitation: it writes decoded Latin-1 source as UTF-8 without adjusting the cookie, causing a valid generated test to fail on the original. The runner preserves original bytes and handles declared encodings correctly for existing-suite execution, but this Verifier limitation remains outside the authorized change scope.
+- The post-merge installed CLI mock run succeeded outside the repository: 8 mutants, 6 existing-test kills, 2 possibly equivalent mutants, 0 unresolved outcomes, and scores of 0.75 before and after. The Generator mock deliberately produces weak tests. A controlled experiment on Python 3.14 used a deterministic Generator test double and the real Verifier: the generated `is_adult(18)` boundary test was accepted, the mutant became `killed_by_stake`, and the score improved from 0.0 to 1.0 (0% to 100%). Original project bytes were preserved. This controlled result does not constitute live Gemini validation.
+- Live Gemini validation remains pending and is being handled by Aila. No live Gemini or paid API calls were made during the post-merge validation.
+- A separate post-merge real-Verifier check reconfirmed the Latin-1 source-cookie limitation: `_write_module` writes decoded source as UTF-8 without adjusting a retained Latin-1 cookie. A codepoint probe confirmed `café` becomes `cafÃ©`, causing a valid generated test to fail on the original. The runner preserves original bytes and handles declared encodings correctly for existing-suite execution. Recommended follow-up: normalize the cookie to UTF-8 when writing decoded source and add a regression proving original success and mutant assertion failure; no application changes are included in this documentation reconciliation.
 - The Generator currently resolves `.env` and `.stake_cache` relative to the process working directory and exposes no project-root or cache-bypass argument. For live generation, launch from the project root or supply the API key through the environment. Repeated identical cached candidates are verified and recorded once; distinct rejection reasons are preserved. No Generator code was changed.
 - This remains a single-file MVP: directory targets, test globs/node selectors, and tests outside the project root are explicitly rejected. The Verifier still runs a standalone copy of the target rather than the complete dependency tree; generation for nested functions, methods, or dependency-heavy modules needs owner-level integration work. Automatic third-party pytest plugin loading and project `addopts`/`pythonpath` overrides are disabled for runner isolation; plugin-dependent suites may require explicit integration.
-- Original project bytes and temporary-copy cleanup on success, exception, and timeout are covered by regression tests. The mutator, Generator, Verifier, their original tests, genuine activity records, and frontend were not edited. Pre-existing untracked report files were left untouched and excluded from staging.
+- Original project bytes and temporary-copy cleanup on success, exception, and timeout are covered by regression tests. The validation and this reconciliation did not modify application source, tests, frontend, or genuine Kiro activity records. Pre-existing untracked report files were left untouched and excluded from staging.
 
 ## Task Dependency Graph
 
