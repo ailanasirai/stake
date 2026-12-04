@@ -481,10 +481,17 @@ def test_real_process_tree_kill_covers_deep_descendants(tmp_path):
     kwargs = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
               else {"start_new_session": True})
     proc = subprocess.Popen([sys.executable, str(script)], **kwargs)
+    # open(..., 'w') creates the file before json.dump writes it, so wait for
+    # complete JSON, not just for the file to exist (it can briefly be empty).
     deadline = time.time() + 30
-    while not pidfile.exists() and time.time() < deadline:
-        time.sleep(0.1)
-    pids = json.loads(pidfile.read_text()) + [proc.pid]
+    child_pids = None
+    while child_pids is None and time.time() < deadline:
+        try:
+            child_pids = json.loads(pidfile.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            time.sleep(0.1)
+    assert child_pids is not None, "helper did not write its PIDs within 30 s"
+    pids = child_pids + [proc.pid]
     assert all(pid_alive(p) for p in pids)
     server._kill_tree(proc)
     assert wait_dead(pids), "descendants survived _kill_tree"
