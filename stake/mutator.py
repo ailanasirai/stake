@@ -364,7 +364,15 @@ class ASTWalker:
             if isinstance(new_v, float) and (math.isinf(new_v) or math.isnan(new_v)):
                 continue
             mutated = copy.deepcopy(node)
-            mutated.value = new_v
+            if new_v < 0:
+                # Python's parser never produces a negative Constant: -1 is
+                # UnaryOp(USub, Constant(1)). A bare Constant(-1) is unparsed without
+                # parentheses, so `0 ** 2` would become `-1 ** 2` (= -(1 ** 2)) instead
+                # of `(-1) ** 2`. Emit the structure the parser would produce.
+                mutated.value = -new_v
+                mutated = ast.UnaryOp(op=ast.USub(), operand=mutated)
+            else:
+                mutated.value = new_v
             self._emit(OP_NUMERIC_TWEAK, node, mutated)
 
     # ------------------------------------------------------------------

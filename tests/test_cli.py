@@ -223,14 +223,30 @@ class TestCliExitCodes:
 # End-to-end subprocess test with STAKE_MOCK=1
 # ---------------------------------------------------------------------------
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _cli_env() -> dict:
+    """Environment for launching the stake CLI as a subprocess (python -m stake.cli).
+
+    The checkout under test goes on PYTHONPATH, so these tests neither require an
+    editable install nor run a stale installed copy. This is only the launcher's
+    environment; the Runner still builds its own stripped environment for pytest.
+    """
+    env = os.environ.copy()
+    env["STAKE_MOCK"] = "1"
+    existing = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = str(REPO_ROOT) + (os.pathsep + existing if existing else "")
+    return env
+
+
 class TestCliEndToEnd:
     def test_subprocess_smoke(self, tmp_path):
         """Full CLI run via subprocess with STAKE_MOCK=1 against fixtures/calc.py."""
         fixtures = Path(__file__).parent / "fixtures"
         out = tmp_path / "report.json"
 
-        env = os.environ.copy()
-        env["STAKE_MOCK"] = "1"
+        env = _cli_env()
 
         result = subprocess.run(
             [
@@ -265,8 +281,7 @@ class TestCliEndToEnd:
         fixtures = Path(__file__).parent / "fixtures"
         out = tmp_path / "report.json"
 
-        env = os.environ.copy()
-        env["STAKE_MOCK"] = "1"
+        env = _cli_env()
 
         result = subprocess.run(
             [

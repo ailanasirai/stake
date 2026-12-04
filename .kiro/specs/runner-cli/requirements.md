@@ -82,6 +82,11 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 2. THE Runner SHALL NOT copy any other variable from the host environment into subprocess environments, including but not limited to `GEMINI_API_KEY`, `AWS_SECRET_ACCESS_KEY`, and any variable whose name contains `KEY`, `SECRET`, `TOKEN`, or `PASSWORD`.
 3. THE CLI SHALL NOT print the value of any environment variable, API key, file contents, or credential to stdout or stderr at any verbosity level.
 4. THE Runner module documentation SHALL state clearly that Temp_Copy isolation is not a security sandbox and that Stake must only be run against trusted projects.
+5. THE Runner SHALL NOT forward `APPDATA`, `USERPROFILE`, `PYTHONUSERBASE`, `PYTHONPATH` from the host, or any other host variable outside its documented allowlist, to the pytest subprocess in order to make user-site packages visible.
+6. WHEN the isolated pytest subprocess cannot import pytest and produces no JUnit report, THE Runner SHALL report status `error` with a message stating that pytest is not importable in the isolated test subprocess and advising installation into the interpreter's own site-packages or a virtual environment, noting that packages installed with `pip install --user` are not visible to it.
+7. THE Runner SHALL keep the generic message "pytest produced no JUnit XML report" for any other cause of a missing report, and SHALL NOT classify a missing-pytest outcome as a kill or a survivor.
+
+**Note:** With pytest installed only in the user site (verified on Python 3.13 on Windows), the Runner's stripped child cannot import it, while the parent can. The Verifier's identical environment stripping produces the same failures. Installing pytest and hypothesis into the interpreter or a virtual environment resolves it. Regression tests: `tests/test_runner_diagnostics.py`.
 
 ---
 
