@@ -1,6 +1,6 @@
 # Fresh-clone test procedure (Member 2)
 
-**Status: INCOMPLETE.** The fresh-clone test has not passed. It stays incomplete until every criterion in section 2 is verified on the integrated branch.
+**Status: INCOMPLETE.** Criteria 1-3 of section 2 pass on the integrated branch (section 5). Criterion 4 needs a Gemini API key and has not been run, so the test stays incomplete.
 
 Everything runs in a scratch directory. Your working copy is only read by `git clone`.
 
@@ -23,7 +23,7 @@ $c = "$env:TEMP\fresh_clone"
 git clone --branch feature/backend-ai D:\stake $c
 cd $c
 python -m venv .venv
-.\.venv\Scripts\python -m pip install pytest hypothesis
+.\.venv\Scripts\python -m pip install -e ".[test,mcp]"
 .\.venv\Scripts\python -m pytest -q -p no:cacheprovider
 ```
 
@@ -64,3 +64,14 @@ Adding `APPDATA` fixes it, and so does a venv that contains pytest. `origin/main
 ## 4. After integration
 
 When `origin/main` is merged and the Member 2 files are committed, repeat section 1 on the new branch, then check every criterion in section 2.
+
+## 5. Result on the integrated branch
+
+`michael/backend-integration` @ `1fd3d18` (feature/backend-ai merged with main), fresh clone, Python 3.12.16 venv, Windows, installed with `pip install -e ".[test,mcp]"` (`pip check` clean, `mcp` 2.3.0):
+
+1. Clone `git status --short` empty and `git log -1` is the commit under test: **passed**.
+2. `$env:STAKE_MOCK="1"; python -m pytest -q`: 426 passed, 0 failed, 0 skipped; `test_real_cli_integration` passed, not skipped: **passed**.
+3. Mock CLI run exits 0 and writes valid JSON (8 mutants, scores 0.75 and 0.75): **passed**. The installed `stake` command with `--function is_adult` also exits 0 with 3 mutants, and a real stdio MCP session started from the clone returns the CLI report.
+4. Real-path cache hit: **not run** (needs `GEMINI_API_KEY`; live validation is owned by Aila).
+
+With only `pytest hypothesis` installed (the section 1 command before this correction), collection stops at `tests/test_mcp_server.py` with `ModuleNotFoundError: No module named 'mcp'`. Install the `mcp` extra.
