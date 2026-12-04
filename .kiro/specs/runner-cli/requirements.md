@@ -82,6 +82,11 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 2. THE Runner SHALL NOT copy any other variable from the host environment into subprocess environments, including but not limited to `GEMINI_API_KEY`, `AWS_SECRET_ACCESS_KEY`, and any variable whose name contains `KEY`, `SECRET`, `TOKEN`, or `PASSWORD`.
 3. THE CLI SHALL NOT print the value of any environment variable, API key, file contents, or credential to stdout or stderr at any verbosity level.
 4. THE Runner module documentation SHALL state clearly that Temp_Copy isolation is not a security sandbox and that Stake must only be run against trusted projects.
+5. THE Runner SHALL NOT forward `APPDATA`, `USERPROFILE`, `PYTHONUSERBASE`, `PYTHONPATH` from the host, or any other host variable outside its documented allowlist, to the pytest subprocess in order to make user-site packages visible.
+6. WHEN the isolated pytest subprocess cannot import pytest and produces no JUnit report, THE Runner SHALL report status `error` with a message stating that pytest is not importable in the isolated test subprocess and advising installation into the interpreter's own site-packages or a virtual environment, noting that packages installed with `pip install --user` are not visible to it.
+7. THE Runner SHALL keep the generic message "pytest produced no JUnit XML report" for any other cause of a missing report, and SHALL NOT classify a missing-pytest outcome as a kill or a survivor.
+
+**Note:** With pytest installed only in the user site (verified on Python 3.13 on Windows), the Runner's stripped child cannot import it, while the parent can. The Verifier's identical environment stripping produces the same failures. Installing pytest and hypothesis into the interpreter or a virtual environment resolves it. Regression tests: `tests/test_runner_diagnostics.py`.
 
 ---
 
@@ -319,3 +324,32 @@ This spec covers three new modules (`stake/runner.py`, `stake/cli.py`, `stake/re
 5. WHEN `mock=True` or `STAKE_MOCK=1`, THE Runner SHALL pass `mock=True` to `generate_test()`. All automated tests MUST use mock mode.
 6. THE Runner SHALL NOT call `generate_test()` or `verify()` when the target module's existing tests do not form a valid baseline (i.e., after a `BaselineFailureError`).
 7. THE `Max_Generation_Attempts` per mutant SHALL default to 3 and SHALL be configurable via the `--attempts` CLI option or `max_attempts` parameter to `run_mutants`.
+
+---
+
+### Requirement 17: Function-Level Mutation Filtering
+
+**User Story:** As a developer, I want to restrict mutation testing to one named function, so that I can iterate on a single function without running mutants for the rest of the module.
+
+#### Acceptance Criteria
+
+1. THE CLI SHALL accept an optional argument `--function <name>` on `stake hunt`, with a default of `None`.
+2. THE `generate_mutants` function SHALL accept an optional third parameter `function_name`, with a default of `None`, in addition to the existing parameters `source_path` and `is_test_file`.
+3. WHEN `function_name` is `None`, THE `generate_mutants` function SHALL return the same mutants as before the parameter was introduced.
+4. WHEN `function_name` is supplied, THE Mutator SHALL locate the function by AST analysis, matching both regular and async function definitions at any nesting depth.
+5. WHEN `function_name` is supplied, THE Mutator SHALL return only mutants whose innermost enclosing `FunctionDef` or `AsyncFunctionDef` is the selected AST node. Nested function bodies and their definition metadata SHALL be excluded from a parent selection. Decorators, defaults and annotations owned by the selected definition SHALL be included, even when they appear before its `def` line. This is lexical AST ownership, not a claim about when Python evaluates those expressions.
+6. WHEN `function_name` is supplied, THE Mutator SHALL skip target-path search, whole-module copying, complete mutated-source construction and compile validation for candidates owned by other functions or the module. Local operator-node rendering used to count candidates is permitted.
+7. WHEN `function_name` is supplied, THE Mutator SHALL count unrelated candidates without building them, preserving deterministic IDs and ordinary-case equality with full-run IDs, subject to the explicit validation-rank limitation below. Unfiltered ID behavior SHALL remain backward compatible.
+8. WHEN `function_name` is supplied, THE Mutator SHALL produce line numbers, columns, operators, and `ast_path` values identical to those produced by a full run for the same mutants.
+9. WHEN `function_name` is supplied, THE Mutator SHALL set `mutated_source` to the complete mutated module source.
+10. IF no function definition matches `function_name`, THEN THE Mutator SHALL raise a `ValueError` whose message states that the function was not found.
+11. IF unrelated function definitions match `function_name`, even at different nesting depths, THEN THE Mutator SHALL raise a `ValueError` whose message states that the name is ambiguous. A matching definition is unique only if it is the sole match or lexically contains every other same-name match.
+12. WHEN all other same-name matches are descendants of one matching function, THE Mutator SHALL resolve to that containing definition and exclude the descendants' mutations. Empty, non-identifier and keyword function names SHALL raise an actionable `ValueError`.
+13. WHEN the selected function exists and has no eligible mutations, THE `generate_mutants` function SHALL return an empty list and SHALL NOT raise an error.
+14. IF the Mutator raises a `ValueError` for a missing or ambiguous function, THEN THE CLI SHALL print a message describing the problem to stderr, SHALL NOT write a report, and SHALL exit with code `1`.
+15. WHEN the selected function has no eligible mutations, THE CLI SHALL print a note to stderr, SHALL write a report whose `mutants` list is empty, and SHALL exit with code `0`.
+16. WHEN `--function` is supplied, THE Reporter SHALL compute `score_before` and `score_after` from the selected function's mutants only.
+17. WHEN `--function` is supplied, THE Reporter SHALL write `report.json` with the same structure and field order defined in Requirement 7.
+18. WHEN `--function` is supplied, THE CLI SHALL pass only the selected function's mutants to the Runner, so that mutants of unrelated functions are never executed and never reach the Generator.
+
+**ID compatibility tradeoff:** An earlier unrelated candidate may be counted by filtered generation but dropped by compilation in a full run. Its existence can shift filtered ID index suffixes. Repeated filtered runs remain deterministic; operator, location, structural path, mutation text and complete source agree with the corresponding full-run mutant. Exact legacy full-run suffix equality would require validating unrelated candidates (violating criterion 6), a prior full-run cache, or a breaking change from accepted-output indices to site-based IDs. This change preserves legacy unfiltered IDs and does not claim universal suffix equality.

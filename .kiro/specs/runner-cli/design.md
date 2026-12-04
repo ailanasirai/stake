@@ -986,3 +986,40 @@ test = ["pytest", "hypothesis"]
 .stake_cache/
 .env
 ```
+
+---
+
+## Function-Level Mutation Filtering
+
+Covers Requirement 17. `--function NAME` selects one lexical function definition, including regular and async functions, methods, and nested definitions. The selected mutants still carry complete module source and original structural paths.
+
+### Interfaces and resolution
+
+```python
+def generate_mutants(source_path, is_test_file=None, function_name=None) -> list[MutantRecord]: ...
+
+class ASTWalker:
+    def __init__(self, source, tree, is_test_file, function_node=None): ...
+
+def _find_function(tree, function_name, source_path) -> ast.FunctionDef | ast.AsyncFunctionDef: ...
+```
+
+`_find_function` validates a non-empty Python identifier and records matching definitions with their AST ancestors. A sole match is selected. A matching definition containing all other same-name matches is selected as the outer definition; unrelated matches are ambiguous regardless of their depths. Missing and ambiguous names raise `ValueError`. Qualified names are not introduced.
+
+### Structural ownership
+
+`ASTWalker` tracks the actual function-definition nodes alongside its existing function-name stack. A candidate belongs to the innermost definition on that stack. Filtering in `_emit` checks identity with the selected node instead of source line numbers. This includes that definition's decorators, defaults and annotations and excludes nested definitions, even when names repeat. Their metadata is attributed lexically, consistently with unfiltered generation; defaults and decorators may execute in an enclosing runtime scope.
+
+Line ranges are insufficient: they omit decorators preceding `def`, include nested functions, and cannot distinguish duplicate lexical definitions. Structural ownership preserves the exact full-run AST paths and function-source extraction for each selected record. Runner function-source slicing uses physical newline boundaries, avoiding incorrect slices when earlier strings contain Unicode line separators.
+
+### Construction cost and IDs
+
+Unrelated candidates are counted after no-op filtering but never reach structural path search or `_build_source`. Their complete mutated modules are never copied, unparsed or compiled. Existing local operator-node transformations and rendering remain necessary for candidate counting and deduplication; this is not a zero-cost traversal of unrelated code.
+
+The ID suffix is `len(records) + skipped_candidates`, preserving ordinary-case full-run equality. An earlier unrelated candidate that would fail full-run compile validation is still counted in filtered mode. Consequently suffixes may differ, although all other fields match by `(operator, ast_path, mutated)`, and filtered IDs remain deterministic and unique. Universal legacy accepted-index equality cannot be guaranteed without compiling unrelated candidates, caching a prior full run, or breaking unfiltered ID compatibility. No such breaking change is made.
+
+### CLI and tests
+
+The CLI passes only selected mutants to the existing Runner and Reporter. Missing, invalid and ambiguous names exit 1 without writing a report. A valid baseline with an existing but mutation-free function produces an empty report, an explanatory stderr note, and exit 0. Scores and report structure are unchanged and use selected mutants only.
+
+Tests compare complete records against full-run structural subsets, including decorated, async, nested, closure and method cases. They cover duplicates at different depths, invalid names, empty parent selections, Unicode source extraction, and the documented ID-rank exception. A 500-function synthetic module spies on complete-source construction and compilation and checks that only the selected function's three mutants are built. Unfiltered behavior is also checked against main during the audit.

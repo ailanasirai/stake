@@ -284,6 +284,50 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
   - The full 248-test suite passes on each tested Python version. Installed CLI execution outside the repository and the end-to-end mock pipeline pass; the generated report's JSON structure, field order, unique IDs, statuses, and exact scores were verified. The Latin-1 limitation and live Gemini validation remain separate outstanding items below.
   - Ensure all tests pass, ask the user if questions arise.
 
+- [x] 26. Function-level mutation filtering (`--function`)
+  - All acceptance criteria of Requirement 17 are satisfied and validated. The earlier Verifier false-positive blocker is resolved by merged PR #6 and verified below.
+  - [x] 26.1 Add function filtering to the mutator in `stake/mutator.py`
+    - Add `function_name` (default `None`) to `generate_mutants`, a structural `function_node` selection in `ASTWalker`, and `_find_function`
+    - Only candidates owned by the exact selected function are built; unrelated candidates are counted, preserving ordinary-case full-run IDs with the documented compile-drop exception
+    - _Requirements: [Req 17.2], [Req 17.3], [Req 17.4], [Req 17.5], [Req 17.6], [Req 17.7], [Req 17.8], [Req 17.9], [Req 17.10], [Req 17.11], [Req 17.12], [Req 17.13]_
+  - [x] 26.2 Add the `--function NAME` argument to `stake hunt` in `stake/cli.py`
+    - Pass the value to `generate_mutants`
+    - Print a stderr note when the function has no eligible mutations
+    - _Requirements: [Req 17.1], [Req 17.14], [Req 17.15], [Req 17.16], [Req 17.17], [Req 17.18]_
+  - [x] 26.3 Maintain `tests/test_function_filter.py` with original and adversarial regressions
+    - Cover parsing, restriction to one function, exclusion of unrelated and module-level mutants, missing function, no-mutation function, duplicate and same-method-in-two-classes ambiguity, async, nested, unchanged behaviour when omitted, and equality of records with a full run
+    - Retain the 120-function construction spy and scoped pipeline tests; add 25 adversarial cases covering structural ownership, decorators/defaults/annotations, nested and async definitions, methods, duplicate names at different depths, invalid names, Unicode source slicing, and the ID-rank tradeoff. A 500-function test verifies that exactly three selected complete sources are constructed and compiled
+    - _Requirements: [Req 17.1], [Req 17.3], [Req 17.5], [Req 17.6], [Req 17.7], [Req 17.10], [Req 17.11], [Req 17.12], [Req 17.13], [Req 17.14], [Req 17.15], [Req 17.16], [Req 17.18]_
+  - [x] 26.4 Validate audited corrections across Python versions
+    - After merging origin/main (including PR #6), the complete suite is 319 passed, 0 failed, 0 skipped on each of Python 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.3 and 3.15.2 on Windows (295 earlier cases + 5 Verifier assertion-only tests from PR #6 + 5 mutant-crash regression + 10 numeric-tweak regression + 4 runner-diagnostics regression). Previously recorded: 295 passed before these additions
+    - No live Gemini calls; exact library releases are tested outside the repository
+    - _Requirements: [Req 17.1]-[Req 17.18]_
+  - [x] 26.5 Record Requirement 17 in `requirements.md` and the design section in `design.md`
+    - _Requirements: [Req 17.1]-[Req 17.18]_
+  - [x] 26.6 Add the Verifier false-positive regression `tests/test_verifier_mutant_crash.py`
+    - 5 tests using the real Verifier; `stake/verifier.py` is unmodified. Original `def chosen(x): return x + 1`; the mutant raises `ValueError("assertion crash, not a failed assertion")`; the candidate is `assert chosen(1) == 2`
+    - The candidate passes on the original; the mutant raises ValueError, not AssertionError; the real Verifier rejects with "mutant run was not a clean assertion failure (error: failed without an assertion)"; a genuine assertion-failing mutant is still accepted
+    - The same reproduction against the pre-fix Verifier (commit 503f04b) returned `accepted=True`, so the test discriminates
+    - _Requirements: [Req 17], Verifier contract_
+  - [x] 26.7 Fix `numeric_tweak` negative results in `stake/mutator.py` and add `tests/test_numeric_tweak_negative.py`
+    - 10 tests, including a Hypothesis property. A tweak such as 0 to -1 was stored as a bare negative Constant, so `0 ** 2` became `-1 ** 2` (-1) instead of `(-1) ** 2` (1); `0.5 ** 2`, `0 .bit_length()` and `0.5 .is_integer()` were also wrong
+    - Negative results are now emitted as `UnaryOp(USub, Constant(magnitude))`. 6 of the 10 tests fail on the unfixed code and all pass with the fix
+    - _Requirements: Mutator Req 5.6-5.8_
+  - [x] 26.8 Make the two CLI subprocess tests in `tests/test_cli.py` independent of an editable install
+    - Launch the CLI with the checkout on PYTHONPATH (`_cli_env`). Reproduced in a clean venv without `stake` installed: exactly those 2 tests failed with "No module named 'stake'" and 23 others passed; after the change all 25 pass there. The Runner's stripped child environment is unchanged
+  - [x] 26.9 Add an actionable diagnostic in `stake/runner.py` when the isolated pytest subprocess cannot import pytest
+    - Add `tests/test_runner_diagnostics.py` (4 tests). Previously the CLI said "pytest produced no JUnit XML report. Fix the existing test suite", which blamed the project's tests. Classification is unchanged (`error`, never a kill)
+    - _Requirements: [Req 3.5], [Req 3.6], [Req 3.7]_
+  - Integration limitations confirmed independently:
+    - Resolved: the Verifier false-positive (a crashing mutant counted as a kill because the failure metadata contained the substring `assert`) was fixed upstream in merged PR #6. Verified with the real Verifier: the pre-fix Verifier returned accepted=True for the crashing mutant, the current one returns accepted=False with 'mutant run was not a clean assertion failure (error: failed without an assertion)', and a genuine assertion failure is still accepted. `stake/verifier.py` was not modified in this branch.
+    - Mutation generation for the approved library targets, run outside the repository on Python 3.12 against the exact releases more-itertools 11.2.1, boltons 26.2.0 and simpleeval 1.0.8: `more_itertools/recipes.py::matmul` 2 mutants (numeric_tweak, line 1050); `more_itertools/more.py::outer_product` 0 mutants; `boltons/strutils.py::asciify` 1 (condition_negation, line 442); `simpleeval.py::safe_power` 4 (arithmetic_swap, comparison_flip, condition_negation, lines 454 and 456). Filtered records are identical to the full-file run. Filtering takes about 0.2-0.4 s per function; the full-file run takes 7.4 s (simpleeval, 142 mutants), 31 s (strutils, 419), 37 s (recipes, 537) and 449 s (more.py, 1512). `matmul` was assumed to be more-itertools' recipe of that name, standing in for `outer_product`; the request did not name the library.
+    - Exact releases were inspected and tested outside the repository on Python 3.12: more-itertools 11.2.1 `outer_product` has no eligible sites (0 mutants), boltons 26.2.0 `asciify` has 1, and simpleeval 1.0.8 `safe_power` has 4. The extracted, unchanged upstream outer-product test class passes 1 test; shipped boltons string tests pass 27 and simpleeval basic tests pass 14. The entire more-itertools test file exceeded a 60-second baseline limit; the focused class succeeds.
+    - `outer_product` cannot demonstrate mutation-score improvement under the four existing operators. more-itertools 11.2.1 also declares Python >=3.11. Its full module imports `.recipes`, which the standalone Verifier does not copy, so direct candidate verification fails to import even on a supported version. Selecting another eligible target or expanding operators/dependency support requires separate work.
+    - Mock integration against the existing string suite leaves the asciify mutant possibly equivalent (0.0 before/after). Against simpleeval's basic suite, safe_power has 1 existing kill, 2 possible equivalents and 1 runtime error (0.25 before/after); the error is never counted as a kill. Controlled valid candidate tests were accepted by the real Verifier for asciify and a safe_power boundary after converting the unexpected exception into an assertion failure. These checks make no live Generator calls.
+    - Installed CLI execution outside the repository with `--function is_adult` produces exactly 3 selected mutants, 1.0 before/after scores, unique IDs and the unchanged report contract. Unfiltered records were independently compared with main on an adversarial source corpus and remain identical.
+    - The ID-suffix limitation remains explicit in Requirement 17: exact legacy accepted-index equality, zero unrelated compilation, and unchanged unfiltered IDs cannot all be guaranteed without a prior full-run cache. Structural sites, mutation contents and complete sources agree; repeated filtered IDs remain deterministic and unique.
+    - The previously confirmed Latin-1 Verifier cookie limitation was reproduced again. Methods and nested functions can be selected lexically, but the Generator's simple `from module import function` prompt and the standalone Verifier do not provide a general execution strategy for them or dependency-heavy modules. Live Gemini validation remains outside this audit; no paid calls were made. Genuine activity records and protected modules were preserved.
+
 ## Notes
 
 - All test-related sub-tasks (19.x, 20.x, 21.x) are mandatory; none are marked optional per the task ordering constraints.
@@ -293,6 +337,7 @@ The existing Phase 01 files (`stake/mutator.py`, `stake/verifier.py`, `stake/__i
 - The `.env` entry already exists in `.gitignore`; task 1 only adds `.stake_cache/`.
 - The subprocess allowlist deliberately extends the original three-variable design with Windows startup variables and disabled plugin autoload. It still excludes credentials and host pytest/Python path overrides.
 - All generation loop tests must use `STAKE_MOCK=1` or `mock=True` to avoid requiring a live Gemini API key.
+- Known limitation of `--function` (Requirement 17): mutant IDs equal a full run unless a mutant before the selected function would have been dropped by compile validation in the full run.
 
 ### Validation and integration limitations
 
@@ -317,6 +362,14 @@ All 248 tests pass on each version with no failures, skips, or expected-failure 
 - This remains a single-file MVP: directory targets, test globs/node selectors, and tests outside the project root are explicitly rejected. The Verifier still runs a standalone copy of the target rather than the complete dependency tree; generation for nested functions, methods, or dependency-heavy modules needs owner-level integration work. Automatic third-party pytest plugin loading and project `addopts`/`pythonpath` overrides are disabled for runner isolation; plugin-dependent suites may require explicit integration.
 - Original project bytes and temporary-copy cleanup on success, exception, and timeout are covered by regression tests. The validation and this reconciliation did not modify application source, tests, frontend, or genuine Kiro activity records. Pre-existing untracked report files were left untouched and excluded from staging.
 
+### PR #5 final validation (origin/main 94bbad7 merged)
+
+- Confirmed defects, fixed in this branch: (a) `numeric_tweak` emitted negative constants without preserving precedence (task 26.7); (b) the Runner gave a misleading message when pytest was not importable in its isolated subprocess (task 26.9); (c) two CLI tests silently required an editable install (task 26.8).
+- Environment configuration, not defects: with pytest installed only in the user site (`pip install --user`, verified on Python 3.13), the Runner's stripped child cannot import it (user site is not on its sys.path; the parent can) and 31 tests failed, including Verifier tests because the Verifier strips its environment the same way. With pytest installed in a virtual environment or the interpreter's own site-packages the suite passes. Host variables (APPDATA, PYTHONPATH, user-site paths) were deliberately NOT forwarded to make tests pass.
+- Control runs: clean venv with pytest and hypothesis and no `stake` installed: 315 passed before the diagnostics tests were added. Installed `stake` console script run outside the repository from both an editable and a regular (non-editable) install: exit 0, report keys `target, score_before, score_after, mutants`, unique IDs; `--function weak` gives 3 mutants for only that function, the full file gives 7, scores 0.0 and 0.57.
+- Bilal's reported 28 failures (25 subprocess, 2 CLI, 1 Mutator) could not be reproduced exactly: his tests are not available on main and nothing in his branch's visible tests matched the Mutator precedence description. The same classes of failure were reproduced independently and the genuine ones fixed; this record does not claim his specific failures are resolved.
+- Still open and unchanged: Latin-1 source-cookie limitation in the Verifier (re-verified this session: a valid candidate against a Latin-1 original is rejected with "failed on the original code (assertion_failed: assertion failed)"), owned by the Verifier's maintainer; the rare ID-suffix difference in `--function`; the Graveyard handling of `error` and `timeout`; live Gemini validation (Aila).
+
 ## Task Dependency Graph
 
 ```json
@@ -337,7 +390,11 @@ All 248 tests pass on each version with no failures, skips, or expected-failure 
     { "id": 12, "tasks": ["20.1", "20.2", "20.3", "20.4", "20.5"] },
     { "id": 13, "tasks": ["21.1", "21.2", "21.3", "21.4", "21.5"] },
     { "id": 14, "tasks": ["22", "23", "24", "21.6"] },
-    { "id": 15, "tasks": ["25"] }
+    { "id": 15, "tasks": ["25"] },
+    { "id": 16, "tasks": ["26.1"] },
+    { "id": 17, "tasks": ["26.2"] },
+    { "id": 18, "tasks": ["26.3", "26.4", "26.5"] },
+    { "id": 19, "tasks": ["26.6", "26.7", "26.8", "26.9"] }
   ]
 }
 ```

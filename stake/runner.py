@@ -6,6 +6,7 @@ Only run Stake against trusted projects.
 from __future__ import annotations
 
 import ast
+import io
 import keyword
 import os
 import re
@@ -169,6 +170,15 @@ def _run_pytest_on_copy(
     if completed.returncode not in (0, 1):
         return "error", f"pytest exited with code {completed.returncode}"
     if not report.exists():
+        if re.search(r"No module named '?pytest'?", completed.stderr or ""):
+            # The child runs with a stripped environment, so user-site packages
+            # (pip install --user) are not visible to it. Say so instead of
+            # blaming the project's tests.
+            return "error", (
+                "pytest is not importable in the isolated test subprocess. Install pytest "
+                "into the interpreter's own site-packages or a virtual environment "
+                "(packages installed with 'pip install --user' are not visible to it)"
+            )
         return "error", "pytest produced no JUnit XML report"
     status, detail = _parse_junit_xml(report)
     expected_code = 1 if status == "killed_by_existing" else 0
@@ -260,7 +270,9 @@ def _extract_function_source(
         tree = ast.parse(original_source)
     except SyntaxError:
         return original_source
-    lines = original_source.splitlines(keepends=True)
+    # AST line numbers count physical newlines, not Unicode separators inside
+    # string literals or docstrings (which str.splitlines would also split).
+    lines = io.StringIO(original_source).readlines()
     functions = [n for n in ast.walk(tree)
                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == function_name]
     if ast_path:
