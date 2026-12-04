@@ -370,6 +370,15 @@ All 248 tests pass on each version with no failures, skips, or expected-failure 
 - Bilal's reported 28 failures (25 subprocess, 2 CLI, 1 Mutator) could not be reproduced exactly: his tests are not available on main and nothing in his branch's visible tests matched the Mutator precedence description. The same classes of failure were reproduced independently and the genuine ones fixed; this record does not claim his specific failures are resolved.
 - Still open and unchanged: Latin-1 source-cookie limitation in the Verifier (re-verified this session: a valid candidate against a Latin-1 original is rejected with "failed on the original code (assertion_failed: assertion failed)"), owned by the Verifier's maintainer; the rare ID-suffix difference in `--function`; the Graveyard handling of `error` and `timeout`; live Gemini validation (Aila).
 
+### Backend integration validation (michael/backend-integration)
+
+feature/backend-ai (Bilal, PR #3) was merged with main b73b5fc on a new branch; Bilal's branch was not modified. Only `pyproject.toml` conflicted and was merged by hand. `stake/verifier.py` and `tests/test_verifier.py` are byte-identical to main, per Aila.
+
+- Complete suite with `STAKE_MOCK=1` in clean `pip install -e ".[test,mcp]"` virtual environments on Windows: 426 collected, 426 passed, 0 failed, 0 skipped on each of Python 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.3 and 3.15.2 (`mcp` 2.3.0, `pip check` clean). The MCP real-CLI integration test, previously skipped on Bilal's branch, now runs and passes.
+- Bilal's reported Mutator failure was reproduced on his commit `acd29d6` (`test_mutation_isolation`, Hypothesis seed 2: `0 ** 0.5` mutated to `-1 ** 0.5`). It passes on the integrated tree, which contains the numeric_tweak precedence fix (task 26.7).
+- One flaky test in `tests/test_mcp_server.py` (process-tree kill) failed once under full-suite load: it read the PID file after it was created but before it was written. Reproduced deterministically and fixed in the test only.
+- Approved sample-library targets via `stake hunt --function` in mock mode: matmul 2 mutants (0.0 before and after), asciify 1 (0.0), safe_power 4 (0.25; 1 existing kill, 2 possibly equivalent, 1 runtime `error` that is never counted as a kill).
+
 ## Task Dependency Graph
 
 ```json

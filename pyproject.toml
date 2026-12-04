@@ -7,6 +7,7 @@ dependencies = ["pytest>=7"]
 
 [project.optional-dependencies]
 test = ["pytest", "hypothesis"]
+mcp = ["mcp>=2.3,<3"]
 
 [project.scripts]
 stake = "stake.cli:main"
@@ -17,11 +18,14 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["stake", "stake.*"]
+include = ["stake", "stake.*", "mcp_server", "mcp_server.*"]
 
 [tool.pytest.ini_options]
+# experiments/ holds vendored sample libraries with their own test suites.
+# Run each one on its own (see experiments/README.md); a bare `pytest` runs only Stake's tests.
+testpaths = ["tests"]
 norecursedirs = [
     ".git", ".hypothesis", ".kiro", ".pytest_cache", ".stake_cache",
     ".venv", "venv", "env", "__pycache__", "*.egg-info",
-    "tests/fixtures",
+    "tests/fixtures", "experiments",
 ]
