@@ -107,6 +107,11 @@ This spec covers the mutation engine only. The pytest runner, CLI, JSON reporter
 3. THE Numeric_Tweak_Operator SHALL NOT mutate `bool` literals (`True`, `False`), because `bool` is a subtype of `int` in Python.
 4. THE Numeric_Tweak_Operator SHALL NOT mutate string, bytes, or `None` constants.
 5. WHEN a numeric constant appears as the operand of a unary `-` (i.e., a negative literal), THE Numeric_Tweak_Operator SHALL mutate the constant value itself, not the enclosing unary expression.
+6. WHEN the Numeric_Tweak_Operator produces a negative value from a non-negative constant (for example `0` becomes `-1`, or `0.5` becomes `-0.5`), THE Numeric_Tweak_Operator SHALL emit the value as a unary minus applied to the positive magnitude (`UnaryOp(USub, Constant(magnitude))`), the structure Python's parser produces for a negative literal, and SHALL NOT emit a negative `Constant` node.
+7. THE Mutated_Source of such a mutant SHALL preserve the intended precedence. For example, a mutant of `0 ** 2` SHALL unparse as `(-1) ** 2` and SHALL NOT unparse as `-1 ** 2`; a mutant of `0 .bit_length()` SHALL unparse as `(-1).bit_length()`.
+8. THE `mutated` text of such a mutant SHALL remain the unparsed constant (for example `-1`).
+
+**Note:** `ast.unparse` does not parenthesize a negative `Constant`, so a bare `Constant(-1)` as the left operand of `**` or the base of an attribute access changes meaning. Reproduced on `0 ** 2`, `0.5 ** 2`, `0 .bit_length()` and `0.5 .is_integer()`. Regression tests: `tests/test_numeric_tweak_negative.py`.
 
 ---
 

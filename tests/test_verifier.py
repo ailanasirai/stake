@@ -1,4 +1,4 @@
-from stake.verifier import verify
+from stake.verifier import verify, _make_env
 
 ORIG = "def is_adult(age):\n    return age >= 18\n"
 MUT = "def is_adult(age):\n    return age > 18\n"
@@ -53,3 +53,44 @@ def test_flaky_test_is_rejected(tmp_path):
     )
     r = run(code)
     assert not r.accepted
+
+
+
+def test_dotted_module_name_is_supported():
+    code = "from pkg.calc import is_adult\ndef test_b():\n    assert is_adult(18) is True\n"
+    r = verify(ORIG, MUT, code, "pkg.calc", "is_adult")
+    assert r.accepted, r.reason
+
+
+def test_deeply_nested_module_name_is_supported():
+    code = "from a.b.c import is_adult\ndef test_b():\n    assert is_adult(18) is True\n"
+    r = verify(ORIG, MUT, code, "a.b.c", "is_adult")
+    assert r.accepted, r.reason
+
+
+def test_module_name_cannot_escape_temp_dir():
+    code = "def test_b():\n    assert is_adult(18) is True\n"
+    for bad in ("../evil", "pkg/../../evil", "pkg..calc", "", "class"):
+        r = verify(ORIG, MUT, code, bad, "is_adult")
+        assert not r.accepted and "invalid module name" in r.reason
+
+
+def test_windows_system_vars_are_passed_when_present(monkeypatch):
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    monkeypatch.setenv("TEMP", r"C:\Temp")
+    env = _make_env("/tmp/x")
+    assert env["SYSTEMROOT"] == r"C:\Windows"
+    assert env["TEMP"] == r"C:\Temp"
+
+
+def test_missing_system_vars_are_not_invented(monkeypatch):
+    monkeypatch.delenv("SYSTEMROOT", raising=False)
+    assert "SYSTEMROOT" not in _make_env("/tmp/x")
+
+
+def test_secrets_never_reach_the_test_process(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "AIza-fake-secret-for-test")
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    env = _make_env("/tmp/x")
+    assert "GEMINI_API_KEY" not in env
+    assert "AIza-fake-secret-for-test" not in env.values()

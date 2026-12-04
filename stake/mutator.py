@@ -5,6 +5,7 @@ import copy
 import math
 import logging
 import os
+import keyword
 import tokenize
 from pathlib import Path
 from dataclasses import dataclass
@@ -168,10 +169,14 @@ _logger = logging.getLogger(__name__)
 class ASTWalker:
     """Walks an AST depth-first left-to-right and collects MutantRecords."""
 
-    def __init__(self, source: str, tree: ast.AST, is_test_file: bool) -> None:
+    def __init__(self, source: str, tree: ast.AST, is_test_file: bool,
+                 function_node: ast.FunctionDef | ast.AsyncFunctionDef | None = None) -> None:
         self.source = source
         self.original_tree = tree
         self.is_test_file = is_test_file
+        self.function_node = function_node
+        self.function_stack: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
+        self._skipped = 0  # unrelated candidates counted without compiling their sources
         self.scope_stack: list[str] = []
         self.seen: set[tuple] = set()
         self.records: list[MutantRecord] = []
@@ -194,6 +199,7 @@ class ASTWalker:
         entered_scope = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         if entered_scope:
             self.scope_stack.append(node.name)
+            self.function_stack.append(node)
 
         self._apply_operators(node)
 
@@ -208,6 +214,7 @@ class ASTWalker:
 
         if entered_scope:
             self.scope_stack.pop()
+            self.function_stack.pop()
 
     @property
     def _current_function(self) -> str:
@@ -236,6 +243,18 @@ class ASTWalker:
         if orig_str == mutated_str:
             return
 
+        # Count unrelated candidates for legacy-compatible IDs in ordinary cases,
+        # but never construct or compile their complete mutated module sources.
+        if self.function_node is not None:
+            owner = self.function_stack[-1] if self.function_stack else None
+            if owner is not self.function_node:
+                node_line = getattr(original_node, "lineno", 0)
+                skip_key = (op_name, node_line, getattr(original_node, "col_offset", 0), mutated_str)
+                if skip_key not in self.seen:
+                    self.seen.add(skip_key)
+                    self._skipped += 1
+                return
+
         # Build the structural path to the original node in the original tree
         path = _build_path(self.original_tree, original_node)
         if path is None:
@@ -259,7 +278,7 @@ class ASTWalker:
             return
         self.seen.add(dedup_key)
 
-        index = len(self.records)
+        index = len(self.records) + self._skipped
         lineno = getattr(original_node, "lineno", 0)
         col    = getattr(original_node, "col_offset", 0)
 
@@ -345,7 +364,15 @@ class ASTWalker:
             if isinstance(new_v, float) and (math.isinf(new_v) or math.isnan(new_v)):
                 continue
             mutated = copy.deepcopy(node)
-            mutated.value = new_v
+            if new_v < 0:
+                # Python's parser never produces a negative Constant: -1 is
+                # UnaryOp(USub, Constant(1)). A bare Constant(-1) is unparsed without
+                # parentheses, so `0 ** 2` would become `-1 ** 2` (= -(1 ** 2)) instead
+                # of `(-1) ** 2`. Emit the structure the parser would produce.
+                mutated.value = -new_v
+                mutated = ast.UnaryOp(op=ast.USub(), operand=mutated)
+            else:
+                mutated.value = new_v
             self._emit(OP_NUMERIC_TWEAK, node, mutated)
 
     # ------------------------------------------------------------------
@@ -374,9 +401,47 @@ class ASTWalker:
         self._emit(OP_CONDITION_NEGATION, node, mutated)
 
 
+def _find_function(
+    tree: ast.AST, function_name: str, source_path: Path,
+) -> ast.FunctionDef | ast.AsyncFunctionDef:
+    """Resolve a unique lexical definition, allowing same-name descendant closures."""
+    if not isinstance(function_name, str) or not function_name.isidentifier() or keyword.iskeyword(function_name):
+        raise ValueError("Function name must be a non-empty Python identifier (not a keyword).")
+    matches: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, tuple[ast.AST, ...]]] = []
+
+    def _walk(node: ast.AST, ancestors: tuple[ast.AST, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if child.name == function_name:
+                    matches.append((child, ancestors))
+            _walk(child, ancestors + (child,))
+
+    _walk(tree, ())
+
+    if not matches:
+        raise ValueError(
+            f"Function {function_name!r} not found in {source_path.name}. "
+            "Check the spelling and ensure the function is defined in this module."
+        )
+
+    # A containing definition may shadow its same-name closure. Unrelated
+    # definitions remain ambiguous even when their nesting depths differ.
+    outermost = [node for node, _ in matches
+                 if all(node is other or node in ancestors for other, ancestors in matches)]
+    if len(outermost) != 1:
+        raise ValueError(
+            f"Function name {function_name!r} is ambiguous -- "
+            f"found {len(matches)} unrelated definitions in "
+            f"{source_path.name}. Use a unique function name or refactor."
+        )
+
+    return outermost[0]
+
+
 def generate_mutants(
     source_path: Path | str,
     is_test_file: bool | None = None,
+    function_name: str | None = None,
 ) -> list[MutantRecord]:
     """Parse *source_path* and return a deterministic list of single-fault MutantRecords.
 
@@ -387,9 +452,16 @@ def generate_mutants(
     is_test_file:
         When None (default), inferred from the filename pattern (test_*.py / *_test.py).
         When explicitly provided, overrides automatic inference.
+    function_name:
+        When provided, only nodes owned by the named lexical function are mutated,
+        including its decorators, defaults and annotations, excluding nested functions.
+        Locations and AST paths match a full run. IDs use candidate positions;
+        their suffix can differ if an earlier unrelated candidate fails validation.
+        Raises ValueError when the function is missing or ambiguous.
 
     Raises
     ------
+    ValueError         — function_name not found or ambiguous
     FileNotFoundError  — path does not exist
     PermissionError    — file is not readable
     SyntaxError        — file contains a Python syntax error or is not compilable
@@ -405,5 +477,9 @@ def generate_mutants(
     if is_test_file is None:
         is_test_file = _is_test_file(source_path)
 
-    walker = ASTWalker(source_text, tree, is_test_file)
+    function_node = None
+    if function_name is not None:
+        function_node = _find_function(tree, function_name, source_path)
+
+    walker = ASTWalker(source_text, tree, is_test_file, function_node=function_node)
     return walker.walk()

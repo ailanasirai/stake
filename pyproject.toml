@@ -3,10 +3,14 @@ name = "stake"
 version = "0.1.0"
 description = "A Python mutation testing tool"
 requires-python = ">=3.10"
+dependencies = ["pytest>=7"]
 
 [project.optional-dependencies]
 test = ["pytest", "hypothesis"]
 mcp = ["mcp>=2.3,<3"]
+
+[project.scripts]
+stake = "stake.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -20,3 +24,8 @@ include = ["stake", "stake.*", "mcp_server", "mcp_server.*"]
 # experiments/ holds vendored sample libraries with their own test suites.
 # Run each one on its own (see experiments/README.md); a bare `pytest` runs only Stake's tests.
 testpaths = ["tests"]
+norecursedirs = [
+    ".git", ".hypothesis", ".kiro", ".pytest_cache", ".stake_cache",
+    ".venv", "venv", "env", "__pycache__", "*.egg-info",
+    "tests/fixtures", "experiments",
+]
